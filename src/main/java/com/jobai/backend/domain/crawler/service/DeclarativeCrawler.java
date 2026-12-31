@@ -2,14 +2,17 @@ package com.jobai.backend.domain.crawler.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobai.backend.domain.crawler.service.CollectResult.IncompleteReason;
 import com.jobai.backend.domain.crawler.spec.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 선언적 크롤러 — YAML(CrawlSpec) 을 받아 공고 목록을 수집한다.
@@ -34,18 +37,27 @@ public class DeclarativeCrawler {
         this.objectMapper = objectMapper;
     }
 
-    /** 진입점. json / embedded_json 목록 수집 후, detail 이 켜져 있으면 공고별 상세 보강. */
+    /** 끝까지 받았는지가 필요 없을 때 쓰는 진입점. */
     public List<JobRecord> collect(CrawlSpec spec) {
+        return collectWithStatus(spec).records();
+    }
+
+    /** 진입점. json / embedded_json 목록 수집 후, detail 이 켜져 있으면 공고별 상세 보강. */
+    public CollectResult collectWithStatus(CrawlSpec spec) {
         String st = spec.getSourceType();
-        List<JobRecord> records;
+        CollectResult listed;
         if ("json".equals(st)) {
-            records = collectJson(spec);
+            listed = collectJson(spec);
         } else if ("embedded_json".equals(st)) {
-            records = collectEmbeddedJson(spec);
+            listed = collectEmbeddedJson(spec);
         } else {
             throw new UnsupportedOperationException("source_type=" + st + " 은 아직 미지원");
         }
-        records = applyFilter(records, spec);
+        List<JobRecord> records = applyFilter(listed.records(), spec);
+        IncompleteReason reason = listed.incompleteReason();
+        if (reason == null && records.isEmpty()) {
+            reason = IncompleteReason.EMPTY;
+        }
 
         // 상세 단계: 공고마다 상세 페이지를 한 번 더 호출해 본문 보강.
         // Python collect() 의 detail 루프와 동일 — 공고별 에러는 격리(목록은 보존).
@@ -59,12 +71,12 @@ public class DeclarativeCrawler {
                 }
             }
         }
-        return records;
+        return new CollectResult(records, reason);
     }
 
     // ---------- JSON 목록 수집 (Python collect_json) ----------
     @SuppressWarnings("unchecked")
-    private List<JobRecord> collectJson(CrawlSpec spec) {
+    private CollectResult collectJson(CrawlSpec spec) {
         ListSpec ls = spec.getList();
         Pagination pg = (spec.getPagination() != null) ? spec.getPagination() : new Pagination();
         String ptype = pg.getType();
@@ -74,6 +86,15 @@ public class DeclarativeCrawler {
         int offset = pg.effectiveStart();
         int guard = 0;
         int maxPages = (pg.getMaxPages() != null) ? pg.getMaxPages() : 50;
+
+        // 끝까지 받았는지 판단할 단서
+        boolean paged = !"none".equals(ptype) && pg.getParam() != null;
+        boolean hitMaxPages = false;
+        boolean skipped = false;      // offset 이 받은 건수보다 많이 이동했거나 중간 쪽이 짧은데, 뒤에 공고가 더 있음
+        boolean lastPageShort = false; // 마지막 쪽이 앞쪽보다 짧음 = 목록이 거기서 끝남
+        int largestBatch = 0;
+        int gap = 0;
+        Long total = null;            // 쪽마다 다르면 가장 큰 값
 
         while (true) {
             Map<String, Object> params = new LinkedHashMap<>();
@@ -89,20 +110,31 @@ public class DeclarativeCrawler {
 
             Object batchObj = JsonPathResolver.resolve(root, ls.getResponsePath());
             List<Object> batch = (batchObj instanceof List) ? (List<Object>) batchObj : List.of();
+            Long pageTotal = findTotal(root, ls.getResponsePath());
+            if (pageTotal != null && (total == null || pageTotal > total)) total = pageTotal;
             if (batch.isEmpty()) {
                 break;
             }
             rawItems.addAll(batch);
+            skipped |= gap > 0 || lastPageShort;
+            lastPageShort = batch.size() < largestBatch;
+            largestBatch = Math.max(largestBatch, batch.size());
 
-            if ("none".equals(ptype) || pg.getParam() == null) {
+            if (!paged) {
                 break;
             }
             guard++;
-            if (guard >= maxPages) break;
+            if (guard >= maxPages) {
+                hitMaxPages = true;
+                break;
+            }
             page += 1;
-            offset += (pg.getSize() != null ? pg.getSize() : batch.size());
+            int step = pg.getSize() != null ? pg.getSize() : batch.size();
+            offset += step;
+            gap = "offset".equals(ptype) ? step - batch.size() : 0;
         }
 
+        Set<Object> seen = new HashSet<>();   // 쪽이 겹쳐 두 번 온 공고는 한 번만 센다
         List<JobRecord> out = new ArrayList<>();
         for (Object raw : rawItems) {
             // record_path: 각 항목에서 한 단계 더(토스 primary_job 등)
@@ -111,10 +143,62 @@ public class DeclarativeCrawler {
                 eff = JsonPathResolver.resolve(raw, ls.getRecordPath());
             }
             if (eff != null) {
-                out.add(mapRecord(eff, spec));
+                JobRecord rec = mapRecord(eff, spec);
+                out.add(rec);
+                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()) : raw);
+            } else {
+                seen.add(raw);
             }
         }
-        return out;
+        return new CollectResult(out, incompleteReason(seen.size(), total, paged, hitMaxPages, skipped, lastPageShort));
+    }
+
+    /** 끝까지 받았다고 확신할 수 있으면 null. 확신할 수 없으면 이유를 준다. */
+    private IncompleteReason incompleteReason(int count, Long total, boolean paged, boolean hitMaxPages,
+                                              boolean skipped, boolean lastPageShort) {
+        if (count == 0) return IncompleteReason.EMPTY;
+        // 받은 것보다 작은 총건수는 이 목록의 총건수가 아니므로 단서로 쓰지 않는다
+        if (total != null && total == count) return null;
+        if (hitMaxPages) return IncompleteReason.MAX_PAGES;
+        if (skipped) return IncompleteReason.SKIPPED_ITEMS;
+        if (total != null && total > count) return IncompleteReason.FEWER_THAN_TOTAL;
+        if (!paged || lastPageShort) return null;
+        return IncompleteReason.END_UNCERTAIN;
+    }
+
+    private static final Set<String> TOTAL_KEYS = Set.of("total", "totalcount", "totalcnt", "totalsize", "totalrows",
+            "totalelements", "totalitems", "totalrecords", "totaljobcount");
+    private static final Set<String> PAGE_INFO_KEYS = Set.of("page", "paging", "pagination", "pageinfo", "meta");
+
+    /** 공고 배열을 감싼 객체들과 그 바로 아래 paging·meta 류에서 총건수를 찾는다. 없으면 null. */
+    private Long findTotal(Object root, String responsePath) {
+        Long found = null;
+        Object node = root;
+        for (String key : (responsePath == null ? "" : responsePath).split("\\.")) {
+            if (!(node instanceof Map<?, ?> map)) break;
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                Long value = totalValue(e.getKey(), e.getValue());
+                if (value == null && e.getValue() instanceof Map<?, ?> info && PAGE_INFO_KEYS.contains(normalize(e.getKey()))) {
+                    for (Map.Entry<?, ?> x : info.entrySet()) {
+                        Long inner = totalValue(x.getKey(), x.getValue());
+                        if (inner != null) value = inner;
+                    }
+                }
+                if (value != null && (found == null || value > found)) found = value;
+            }
+            node = map.get(key);
+        }
+        return found;
+    }
+
+    private static Long totalValue(Object key, Object value) {
+        if (!TOTAL_KEYS.contains(normalize(key))) return null;
+        if (value instanceof Number n) return n.longValue();
+        return value instanceof String s && s.matches("\\d{1,9}") ? Long.valueOf(s) : null;
+    }
+
+    private static String normalize(Object key) {
+        return String.valueOf(key).toLowerCase(java.util.Locale.ROOT).replace("_", "").replace("-", "");
     }
 
     // ---------- 레코드 매핑 (Python map_record_json) ----------
@@ -141,7 +225,7 @@ public class DeclarativeCrawler {
 
     // ---------- embedded_json 목록 수집 (Python collect_embedded_json) ----------
     @SuppressWarnings("unchecked")
-    private List<JobRecord> collectEmbeddedJson(CrawlSpec spec) {
+    private CollectResult collectEmbeddedJson(CrawlSpec spec) {
         ListSpec ls = spec.getList();
 
         // 1) HTML 페이지 받기 (GET)
@@ -152,7 +236,7 @@ public class DeclarativeCrawler {
         String scriptId = (ls.getScriptId() != null) ? ls.getScriptId() : "__NEXT_DATA__";
         Object data = extractEmbedded(html, scriptId);
         if (data == null) {
-            return List.of();   // script 없음 → 빈 결과
+            return new CollectResult(List.of(), IncompleteReason.EMPTY);   // script 없음 → 빈 결과
         }
 
         // 3) 공고 배열 꺼내기: select(조건 매칭) 우선, 없으면 response_path
@@ -165,6 +249,7 @@ public class DeclarativeCrawler {
         }
 
         // 4) 매핑 (기존 mapRecord 재사용 — JSON 목록과 동일. record_path 도 동일 처리)
+        Set<Object> seen = new HashSet<>();
         List<JobRecord> out = new ArrayList<>();
         for (Object raw : batch) {
             Object eff = raw;
@@ -172,10 +257,15 @@ public class DeclarativeCrawler {
                 eff = JsonPathResolver.resolve(raw, ls.getRecordPath());
             }
             if (eff != null) {
-                out.add(mapRecord(eff, spec));
+                JobRecord rec = mapRecord(eff, spec);
+                out.add(rec);
+                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()) : raw);
+            } else {
+                seen.add(raw);
             }
         }
-        return out;
+        Long total = ls.getSelect() == null ? findTotal(data, ls.getResponsePath()) : null;
+        return new CollectResult(out, incompleteReason(seen.size(), total, false, false, false, false));
     }
 
     // ---------- __NEXT_DATA__ script 추출 (Python _extract_embedded, Jsoup 사용) ----------

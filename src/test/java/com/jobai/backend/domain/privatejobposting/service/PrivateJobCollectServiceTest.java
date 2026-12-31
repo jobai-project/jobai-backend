@@ -6,6 +6,7 @@ import com.jobai.backend.global.enums.JobCategory;
 import com.jobai.backend.domain.privatejobposting.service.JobClassifier;
 import com.jobai.backend.domain.privatejobposting.service.JobClassifier.ClassificationResult;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
+import com.jobai.backend.domain.crawler.service.CollectResult;
 import com.jobai.backend.domain.crawler.service.DeclarativeCrawler;
 import com.jobai.backend.domain.crawler.service.JobRecord;
 import com.jobai.backend.domain.crawler.spec.CrawlSpec;
@@ -25,6 +26,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,29 +67,29 @@ class PrivateJobCollectServiceTest {
     void loadsCollectsAndSaves() {
         // testco 스펙으로 수집되면 2건 반환하도록
         List<JobRecord> collected = List.of(record("1", "백엔드"), record("2", "프론트"));
-        when(crawler.collect(any(CrawlSpec.class))).thenReturn(collected);
-        when(savingService.saveAll(eq("testco"), any()))
+        when(crawler.collectWithStatus(any(CrawlSpec.class))).thenReturn(new CollectResult(collected, null));
+        when(savingService.saveAll(eq("testco"), any(), anyBoolean()))
                 .thenReturn(new SaveResult(List.of(), 0, 0));
 
         service().collectAndSave("testco");
 
         // 1) 로드된 스펙이 crawler 로 들어갔는지 + company 가 testco 인지
         ArgumentCaptor<CrawlSpec> specCaptor = ArgumentCaptor.forClass(CrawlSpec.class);
-        verify(crawler).collect(specCaptor.capture());
+        verify(crawler).collectWithStatus(specCaptor.capture());
         assertThat(specCaptor.getValue().getCompany()).isEqualTo("testco");
 
         // 2) 수집 결과가 그대로 saveAll 로 전달됐는지 (정제·필터 없이 raw)
         ArgumentCaptor<List<JobRecord>> recCaptor = ArgumentCaptor.forClass(List.class);
-        verify(savingService).saveAll(eq("testco"), recCaptor.capture());
+        verify(savingService).saveAll(eq("testco"), recCaptor.capture(), eq(true));
         assertThat(recCaptor.getValue()).hasSize(2);
     }
 
     @Test
     @DisplayName("saveAll 의 결과(SaveResult)를 그대로 반환한다")
     void returnsResultFromSaving() {
-        when(crawler.collect(any(CrawlSpec.class))).thenReturn(List.of(record("1", "x")));
+        when(crawler.collectWithStatus(any(CrawlSpec.class))).thenReturn(new CollectResult(List.of(record("1", "x")), null));
         SaveResult expected = new SaveResult(List.of(), 3, 1);
-        when(savingService.saveAll(eq("testco"), any())).thenReturn(expected);
+        when(savingService.saveAll(eq("testco"), any(), anyBoolean())).thenReturn(expected);
 
         SaveResult result = service().collectAndSave("testco");
 
@@ -103,8 +105,8 @@ class PrivateJobCollectServiceTest {
                 .hasMessageContaining("스펙 파일을 찾을 수 없습니다");
 
         // 스펙 로드 실패 시 수집·저장은 일어나지 않아야
-        verify(crawler, never()).collect(any());
-        verify(savingService, never()).saveAll(any(), any());
+        verify(crawler, never()).collectWithStatus(any());
+        verify(savingService, never()).saveAll(any(), any(), anyBoolean());
     }
 
     @Test
@@ -117,18 +119,18 @@ class PrivateJobCollectServiceTest {
                 .hasMessageContaining("일치하지 않습니다");
 
         // 불일치면 수집·저장이 일어나면 안 됨
-        verify(crawler, never()).collect(any());
-        verify(savingService, never()).saveAll(any(), any());
+        verify(crawler, never()).collectWithStatus(any());
+        verify(savingService, never()).saveAll(any(), any(), anyBoolean());
     }
 
     @Test
     @DisplayName("신규 공고가 있으면 분류기를 호출하고 분류 결과를 저장한다")
     void classifiesNewPostings() {
-        when(crawler.collect(any(CrawlSpec.class)))
-                .thenReturn(List.of(record("1", "백엔드 개발자")));
+        when(crawler.collectWithStatus(any(CrawlSpec.class)))
+                .thenReturn(new CollectResult(List.of(record("1", "백엔드 개발자")), null));
 
         PrivateJobPosting newPosting = posting("백엔드 개발자");
-        when(savingService.saveAll(eq("testco"), any()))
+        when(savingService.saveAll(eq("testco"), any(), anyBoolean()))
                 .thenReturn(new SaveResult(List.of(newPosting), 0, 0));
         when(jobClassifier.classify(any()))
                 .thenReturn(List.of(new ClassificationResult(JobCategory.BACKEND, EmploymentType.FULL_TIME, ExperienceLevel.UNKNOWN)));
@@ -150,10 +152,10 @@ class PrivateJobCollectServiceTest {
     @Test
     @DisplayName("신규 공고가 없으면 분류기를 호출하지 않는다")
     void skipsClassificationWhenNoInserted() {
-        when(crawler.collect(any(CrawlSpec.class)))
-                .thenReturn(List.of(record("1", "x")));
+        when(crawler.collectWithStatus(any(CrawlSpec.class)))
+                .thenReturn(new CollectResult(List.of(record("1", "x")), null));
         // inserted 가 비어있음 (전부 기존 공고였던 경우)
-        when(savingService.saveAll(eq("testco"), any()))
+        when(savingService.saveAll(eq("testco"), any(), anyBoolean()))
                 .thenReturn(new SaveResult(List.of(), 2, 0));
 
         service().collectAndSave("testco");
@@ -166,11 +168,11 @@ class PrivateJobCollectServiceTest {
     @Test
     @DisplayName("분류가 실패해도 saveAll 결과는 정상 반환된다(예외 격리)")
     void classificationFailureDoesNotBreakSave() {
-        when(crawler.collect(any(CrawlSpec.class)))
-                .thenReturn(List.of(record("1", "백엔드 개발자")));
+        when(crawler.collectWithStatus(any(CrawlSpec.class)))
+                .thenReturn(new CollectResult(List.of(record("1", "백엔드 개발자")), null));
         PrivateJobPosting newPosting = posting("백엔드 개발자");
         SaveResult saveResult = new SaveResult(List.of(newPosting), 0, 0);
-        when(savingService.saveAll(eq("testco"), any())).thenReturn(saveResult);
+        when(savingService.saveAll(eq("testco"), any(), anyBoolean())).thenReturn(saveResult);
         when(jobClassifier.classify(any()))
                 .thenThrow(new RuntimeException("LLM 장애"));
 

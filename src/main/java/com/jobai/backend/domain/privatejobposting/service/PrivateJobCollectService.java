@@ -2,9 +2,9 @@ package com.jobai.backend.domain.privatejobposting.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.jobai.backend.domain.crawler.service.CollectResult;
 import com.jobai.backend.domain.crawler.service.DeclarativeCrawler;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
-import com.jobai.backend.domain.crawler.service.JobRecord;
 import com.jobai.backend.domain.crawler.spec.CrawlSpec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -63,10 +63,13 @@ public class PrivateJobCollectService {
                     "요청 회사(" + company + ")와 스펙 company(" + specCompany + ")가 일치하지 않습니다");
         }
 
-        List<JobRecord> records = crawler.collect(spec);
-        log.info("[{}] 수집 {}건", company, records.size());   // specCompany → company
+        CollectResult collected = crawler.collectWithStatus(spec);
+        log.info("[{}] 수집 {}건", company, collected.records().size());   // specCompany → company
+        if (!collected.complete()) {
+            log.warn("[{}] 미완료 수집({}) — 안 보인 공고를 마감하지 않습니다", company, collected.incompleteReason());
+        }
 
-        SaveResult result = savingService.saveAll(company, records);  // specCompany → company
+        SaveResult result = savingService.saveAll(company, collected.records(), collected.complete());
         log.info("[{}] 저장 결과 {}", company, result);
 
         // 신규 공고만 직무 분류 (LLM 1회). 기존 공고는 이미 분류돼 있어 건드리지 않음.

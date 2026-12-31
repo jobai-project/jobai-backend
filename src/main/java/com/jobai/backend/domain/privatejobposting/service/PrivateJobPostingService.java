@@ -40,14 +40,16 @@ public class PrivateJobPostingService {
      * <ul>
      *   <li>신규(키 없음): insert → inserted 목록에 모음("신규만 export" 대상)</li>
      *   <li>기존(키 있음): 내용이 실제로 바뀐 경우(또는 마감 부활)에만 update, 아니면 lastSeenAt 만 갱신</li>
-     *   <li>이번 수집에 없는 기존 공고: 마감 처리(is_closed)</li>
+     *   <li>이번 수집에 없는 기존 공고: {@code complete} 일 때만 마감 처리(is_closed)</li>
      * </ul>
      *
      * <p>기존 공고는 회사 단위로 <b>한 번에</b> 조회해 Map 으로 들고 upsert·마감에 모두 재사용한다.
      * (공고마다 개별 조회하던 N+1 제거.)
+     *
+     * @param complete 목록을 끝까지 받았는지. false 면 안 보인 공고가 정말 끝났는지 알 수 없어 마감하지 않는다
      */
     @Transactional
-    public SaveResult saveAll(String company, List<JobRecord> records) {
+    public SaveResult saveAll(String company, List<JobRecord> records, boolean complete) {
         if (records == null || records.isEmpty()) {
             return SaveResult.empty();   // 수집 실패/0건 시 대량 오마감 방지
         }
@@ -127,7 +129,7 @@ public class PrivateJobPostingService {
         // 2) 마감 처리: DB 엔 있는데 이번 수집에 없는 공고 (이미 가진 Map 재사용 → 추가 조회 없음)
         int closedCount = 0;
         for (PrivateJobPosting p : existingMap.values()) {
-            if (!seenJobIds.contains(p.getSourceJobId()) && !p.isClosed()) {
+            if (complete && !seenJobIds.contains(p.getSourceJobId()) && !p.isClosed()) {
                 p.markClosed(now);
                 closedCount++;
             }

@@ -33,7 +33,7 @@ class PrivateJobPostingServiceTest {
         // 1차 수집 → 저장
         List<JobRecord> records = crawler.collect(spec);
         System.out.println("=== 1차 수집: " + records.size() + "건 ===");
-        service.saveAll("kakao", records);
+        service.saveAll("kakao", records, true);
 
         long count1 = repository.count();
         System.out.println("=== DB 저장 후: " + count1 + "건 ===");
@@ -46,7 +46,7 @@ class PrivateJobPostingServiceTest {
 
         // 2차 수집 → 저장 (같은 데이터 다시)
         List<JobRecord> records2 = crawler.collect(spec);
-        service.saveAll("kakao", records2);
+        service.saveAll("kakao", records2, true);
 
         long count2 = repository.count();
         System.out.println("=== 재수집 후: " + count2 + "건 (1차와 같아야 = 중복 안 됨) ===");
@@ -62,11 +62,11 @@ class PrivateJobPostingServiceTest {
         assertTrue(records.size() > 1, "마감 테스트엔 2건 이상 필요");
 
         // 1차: 전체 저장 (7건)
-        service.saveAll("kakao", records);
+        service.saveAll("kakao", records, true);
 
         // 2차: 일부러 마지막 1건을 뺀 목록으로 저장 (그 공고가 "사라진" 상황 흉내)
         List<JobRecord> fewer = records.subList(0, records.size() - 1);  // 6건만
-        service.saveAll("kakao", fewer);
+        service.saveAll("kakao", fewer, true);
 
         // 빠진 그 공고가 is_closed=true 됐나 확인
         String droppedId = String.valueOf(records.get(records.size() - 1).getJobId());
@@ -84,7 +84,7 @@ class PrivateJobPostingServiceTest {
         for (String company : companies) {
             CrawlSpec spec = new SpecLoader().loadFromClasspath("specs/" + company + ".yaml");
             List<JobRecord> records = crawler.collect(spec);
-            service.saveAll(company, records);
+            service.saveAll(company, records, true);
             System.out.println(company + ": " + records.size() + "건 저장");
         }
 
