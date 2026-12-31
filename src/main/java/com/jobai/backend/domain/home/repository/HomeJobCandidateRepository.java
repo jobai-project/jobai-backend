@@ -1,5 +1,6 @@
 package com.jobai.backend.domain.home.repository;
 
+import com.jobai.backend.domain.crawler.spec.DisabledCompanies;
 import com.jobai.backend.domain.home.constant.EmploymentTypeAlias;
 import com.jobai.backend.domain.home.dto.JobCandidate;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
@@ -26,7 +27,8 @@ public class HomeJobCandidateRepository {
     private static final String ACTIVE_PUBLIC_POSTING_PREDICATE = "(p.isClosed IS NULL OR p.isClosed = false)"
             + " AND (p.endDate IS NULL OR p.endDate >= CURRENT_DATE)";
     private static final String ACTIVE_PRIVATE_POSTING_PREDICATE = "p.isClosed = false"
-            + " AND (p.deadline IS NULL OR p.deadline >= CURRENT_DATE)";
+            + " AND (p.deadline IS NULL OR p.deadline >= CURRENT_DATE)"
+            + " AND p.company NOT IN :disabledCompanies";
 
     private final EntityManager em;
 
@@ -99,6 +101,7 @@ public class HomeJobCandidateRepository {
         );
         TypedQuery<PrivateJobPosting> query = em.createQuery(jpql, PrivateJobPosting.class)
                 .setParameter("validCategories", JobCategory.matchTargetLabels())
+                .setParameter("disabledCompanies", DisabledCompanies.names())
                 .setMaxResults(limit);
         pr.params().forEach(query::setParameter);
         return query.getResultList().stream().map(this::toPrivateCandidate).toList();
@@ -121,7 +124,8 @@ public class HomeJobCandidateRepository {
                 null
         );
         TypedQuery<Long> query = em.createQuery(jpql, Long.class)
-                .setParameter("validCategories", JobCategory.matchTargetLabels());
+                .setParameter("validCategories", JobCategory.matchTargetLabels())
+                .setParameter("disabledCompanies", DisabledCompanies.names());
         pr.params().forEach(query::setParameter);
         return query.getSingleResult();
     }
@@ -184,6 +188,7 @@ public class HomeJobCandidateRepository {
         var query = em.createQuery(jpql, Object[].class)
                 .setParameter("resumeId", resumeId)
                 .setParameter("validCategories", JobCategory.matchTargetLabels())
+                .setParameter("disabledCompanies", DisabledCompanies.names())
                 .setMaxResults(limit);
         pr.params().forEach(query::setParameter);
 
@@ -205,7 +210,8 @@ public class HomeJobCandidateRepository {
         );
         TypedQuery<Long> query = em.createQuery(jpql, Long.class)
                 .setParameter("resumeId", resumeId)
-                .setParameter("validCategories", JobCategory.matchTargetLabels());
+                .setParameter("validCategories", JobCategory.matchTargetLabels())
+                .setParameter("disabledCompanies", DisabledCompanies.names());
         pr.params().forEach(query::setParameter);
         return query.getSingleResult();
     }
@@ -374,6 +380,7 @@ public class HomeJobCandidateRepository {
 
         TypedQuery<PrivateJobPosting> query = em.createQuery(jpql.toString(), PrivateJobPosting.class);
         query.setParameter("validCategories", JobCategory.matchTargetLabels());
+        query.setParameter("disabledCompanies", DisabledCompanies.names());
         pr.params().forEach(query::setParameter);
         query.setMaxResults(limit);
 

@@ -1,5 +1,6 @@
 package com.jobai.backend.domain.search.repository;
 
+import com.jobai.backend.domain.crawler.spec.DisabledCompanies;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
 import com.jobai.backend.domain.search.dto.JobSearchResponse.JobSummary;
 import com.jobai.backend.domain.search.dto.RequirementGroup;
@@ -23,7 +24,7 @@ public class JobSearchRepository {
 
     public List<JobSummary> searchPrivate(SearchCondition condition, int offset, int limit) {
         StringBuilder jpql = new StringBuilder(
-                "SELECT p FROM PrivateJobPosting p WHERE p.isClosed = false"
+                "SELECT p FROM PrivateJobPosting p WHERE p.isClosed = false AND p.company NOT IN :disabledCompanies"
                 + " AND p.jobCategory IS NOT NULL AND p.jobCategory NOT IN :excludedCategories");
 
         List<String> predicates = buildPrivatePredicates(condition);
@@ -52,7 +53,7 @@ public class JobSearchRepository {
 
     public long countPrivate(SearchCondition condition) {
         StringBuilder jpql = new StringBuilder(
-                "SELECT COUNT(p) FROM PrivateJobPosting p WHERE p.isClosed = false"
+                "SELECT COUNT(p) FROM PrivateJobPosting p WHERE p.isClosed = false AND p.company NOT IN :disabledCompanies"
                 + " AND p.jobCategory IS NOT NULL AND p.jobCategory NOT IN :excludedCategories");
 
         List<String> predicates = buildPrivatePredicates(condition);
@@ -133,6 +134,7 @@ public class JobSearchRepository {
     /** searchPrivate / countPrivate 공통 파라미터 바인딩. */
     private void bindPrivateParams(TypedQuery<?> query, SearchCondition condition) {
         query.setParameter("excludedCategories", EXCLUDED_CATEGORIES);
+        query.setParameter("disabledCompanies", DisabledCompanies.names());
         if (condition.categories() != null && !condition.categories().isEmpty()) {
             query.setParameter("categories", condition.categories());
         }

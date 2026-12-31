@@ -1,5 +1,6 @@
 package com.jobai.backend.domain.techcard.service;
 
+import com.jobai.backend.domain.crawler.spec.DisabledCompanies;
 import com.jobai.backend.domain.matching.entity.PrivateMatchScore;
 import com.jobai.backend.domain.matching.entity.PublicMatchScore;
 import com.jobai.backend.domain.matching.repository.PrivateMatchScoreRepository;
@@ -97,6 +98,7 @@ public class TechCardService {
                     WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Seoul')::date
                       AND created_at < (NOW() AT TIME ZONE 'Asia/Seoul')::date + INTERVAL '1 day'
                       AND (job_category IS NULL OR job_category NOT IN ('비대상', '미분류'))
+                      AND company NOT IN (:disabledCompanies)
                     UNION ALL
                     SELECT jp.id, 'PUBLIC' AS source, jp.company_name, jp.title, jp.created_at,
                            jp.end_date AS deadline, jp.recrut_type AS employment_type
@@ -107,6 +109,7 @@ public class TechCardService {
                 ) AS all_jobs
                 ORDER BY created_at DESC
                 """, Tuple.class)
+                .setParameter("disabledCompanies", DisabledCompanies.names())
                 .getResultList();
 
         if (jobResults.isEmpty()) {

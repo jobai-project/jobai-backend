@@ -1,5 +1,6 @@
 package com.jobai.backend.domain.search.repository;
 
+import com.jobai.backend.domain.crawler.spec.DisabledCompanies;
 import com.jobai.backend.domain.search.dto.JobSearchResponse.JobSummary;
 import com.jobai.backend.domain.search.dto.SearchCondition;
 import jakarta.persistence.EntityManager;
@@ -36,6 +37,7 @@ public class VectorSearchRepository {
             FROM private_job_postings p
             JOIN job_embeddings e ON e.source = 'PRIVATE' AND e.source_id = p.id
             WHERE p.is_closed = false
+              AND p.company NOT IN (:disabledCompanies)
               AND p.job_category IS NOT NULL
               AND p.job_category NOT IN ('미분류', '비대상')
               AND (e.embedding <=> cast(:queryEmbedding as vector)) < :threshold
@@ -67,6 +69,7 @@ public class VectorSearchRepository {
         Query query = em.createNativeQuery(sql.toString());
         query.setParameter("queryEmbedding", toVectorString(queryEmbedding));
         query.setParameter("threshold", threshold);
+        query.setParameter("disabledCompanies", DisabledCompanies.names());
         if (hasCategories) {
             query.setParameter("categories", condition.categories());
         }
@@ -267,6 +270,7 @@ public class VectorSearchRepository {
             FROM private_job_postings p
             JOIN job_embeddings e ON e.source = 'PRIVATE' AND e.source_id = p.id
             WHERE p.is_closed = false
+              AND p.company NOT IN (:disabledCompanies)
               AND p.job_category IS NOT NULL
               AND p.job_category NOT IN ('미분류', '비대상')
               AND (e.embedding <=> cast(:queryEmbedding as vector)) < :threshold
@@ -294,6 +298,7 @@ public class VectorSearchRepository {
         Query query = em.createNativeQuery(sql.toString());
         query.setParameter("queryEmbedding", toVectorString(queryEmbedding));
         query.setParameter("threshold", threshold);
+        query.setParameter("disabledCompanies", DisabledCompanies.names());
         if (hasCategories) {
             query.setParameter("categories", condition.categories());
         }
