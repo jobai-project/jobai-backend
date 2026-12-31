@@ -23,7 +23,7 @@ public class Pagination {
     private String type = "none";
     private String param;
     private Integer start;     // 기본: page_number=1, offset=0
-    private Integer size;      // offset 이동량. 없으면 실제 받은 건수만큼 이동
+    private Integer size;      // offset: 이동량(없으면 받은 건수만큼). page_number: 쪽 크기(한 쪽뿐일 때 끝인지 판단)
     private Integer maxPages = 50;   // 무한루프 방지 상한
 
     /** start 기본값: page_number 면 1, offset 이면 0. */

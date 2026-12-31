@@ -134,6 +134,11 @@ public class DeclarativeCrawler {
             gap = "offset".equals(ptype) ? step - batch.size() : 0;
         }
 
+        // 쪽 번호 방식에서 명세에 적힌 쪽 크기보다 적은 한 쪽이면 거기서 끝난 것이다.
+        // offset 의 size 는 이동 폭이라 실제 쪽 크기보다 클 수 있고, 그러면 중간을 건너뛴 것이므로 쓰지 않는다.
+        boolean onlyPageShort = "page_number".equals(ptype) && guard == 1
+                && pg.getSize() != null && largestBatch < pg.getSize();
+
         Set<Object> seen = new HashSet<>();   // 쪽이 겹쳐 두 번 온 공고는 한 번만 센다
         List<JobRecord> out = new ArrayList<>();
         for (Object raw : rawItems) {
@@ -150,7 +155,7 @@ public class DeclarativeCrawler {
                 seen.add(raw);
             }
         }
-        return new CollectResult(out, incompleteReason(seen.size(), total, paged, hitMaxPages, skipped, lastPageShort));
+        return new CollectResult(out, incompleteReason(seen.size(), total, paged, hitMaxPages, skipped, lastPageShort || onlyPageShort));
     }
 
     /** 끝까지 받았다고 확신할 수 있으면 null. 확신할 수 없으면 이유를 준다. */
