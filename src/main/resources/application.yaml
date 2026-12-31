@@ -135,6 +135,9 @@ api:
   data-go-kr:
     service-key: ${DATA_GO_KR_SERVICE_KEY:dummy-key-for-local}
 
+job-classify:
+  daily-call-limit: ${JOB_CLASSIFY_DAILY_CALL_LIMIT:100}
+
 public-job:
   sync:
     enabled: ${PUBLIC_JOB_SYNC_ENABLED:true}
@@ -232,6 +235,9 @@ redis:
 api:
   data-go-kr:
     service-key: ${DATA_GO_KR_SERVICE_KEY:dummy-key-for-prod}
+
+job-classify:
+  daily-call-limit: ${JOB_CLASSIFY_DAILY_CALL_LIMIT:100}
 
 public-job:
   sync:

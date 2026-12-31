@@ -29,6 +29,7 @@ public class JobClassifier {
 
     private final AnthropicClient anthropicClient;
     private final ObjectMapper objectMapper;
+    private final JobClassifyLimiter limiter;
 
     /** 한 번의 LLM 호출에 묶는 제목 수. */
     private static final int BATCH_SIZE = 10;
@@ -108,6 +109,9 @@ public class JobClassifier {
     private List<ClassificationResult> classifyBatch(List<String> batch) {
         try {
             String userText = buildUserText(batch);
+            if (!limiter.tryAcquire()) {
+                return nullList(batch.size());
+            }
             String response = anthropicClient.complete(SYSTEM_PROMPT, userText, 4096);
             List<ClassificationResult> parsed = parseResponse(response, batch.size());
             if (parsed == null) {
@@ -224,6 +228,9 @@ public class JobClassifier {
     private List<Location> classifyRegionBatch(List<String> batch) {
         try {
             String userText = buildRegionUserText(batch);
+            if (!limiter.tryAcquire()) {
+                return regionNullList(batch.size());
+            }
             String response = anthropicClient.complete(REGION_SYSTEM_PROMPT, userText, 4096);
             List<Location> parsed = parseRegionResponse(response, batch.size());
             if (parsed == null) {
