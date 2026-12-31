@@ -61,6 +61,13 @@ services:
 
       DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY}
 
+      # 측정 전용 환경이므로 배치/크롤링은 기본 OFF다. 값이 누락돼도 꺼진 채로 뜨도록
+      # 폴백을 false로 둔다(애플리케이션 기본값은 true라 폴백이 없으면 조용히 되살아난다).
+      # 다시 켜려면 GitHub 저장소 변수에서 해당 값을 true로 설정한다.
+      PUBLIC_JOB_SYNC_ENABLED: ${PUBLIC_JOB_SYNC_ENABLED:-false}
+      DAILY_SCHEDULER_ENABLED: ${DAILY_SCHEDULER_ENABLED:-false}
+      TECHCARD_SCHEDULER_ENABLED: ${TECHCARD_SCHEDULER_ENABLED:-false}
+
       SES_FROM_EMAIL: ${SES_FROM_EMAIL}
 
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
