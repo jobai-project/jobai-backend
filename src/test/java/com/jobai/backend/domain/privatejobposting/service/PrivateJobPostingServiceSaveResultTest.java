@@ -13,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -143,9 +144,10 @@ class PrivateJobPostingServiceSaveResultTest {
     }
 
     @Test
-    @DisplayName("이번 수집에 없는 기존 공고는 마감 처리된다")
+    @DisplayName("어제에 이어 이번 수집에도 없는 기존 공고는 마감 처리된다")
     void closesMissingPosting() {
         PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
 
         // C 는 수집 결과에 없음, 다른 공고 E 만 들어옴
@@ -155,6 +157,47 @@ class PrivateJobPostingServiceSaveResultTest {
         assertThat(result.getClosedCount()).isEqualTo(1);
         assertThat(c.isClosed()).isTrue();
         assertThat(result.getInsertedCount()).isEqualTo(1);  // E 는 신규
+    }
+
+    @Test
+    @DisplayName("처음 안 보인 공고는 열어 두고, 같은 날 다시 수집해도 한 번만 센다")
+    void keepsOpenOnFirstMiss() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        when(repository.findAllByCompany(COMPANY)).thenAnswer(i -> new ArrayList<>(List.of(c)));
+        List<JobRecord> records = List.of(record("E", "신입", "본문E"));
+
+        service.saveAll(COMPANY, records, true);
+        service.saveAll(COMPANY, records, true);
+
+        assertThat(c.isClosed()).isFalse();
+        assertThat(c.getMissingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("다시 보이면 안 보인 횟수가 0으로 돌아간다. 미완료 수집에서 보여도 같다")
+    void resetsMissingCountWhenSeen() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
+        when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
+
+        service.saveAll(COMPANY, List.of(record("C", "디자이너", "본문C")), false);
+
+        assertThat(c.getMissingCount()).isZero();
+        assertThat(c.getLastMissingDate()).isNull();
+    }
+
+    @Test
+    @DisplayName("미완료 수집에서 안 보인 공고는 세지도 마감하지도 않는다")
+    void ignoresMissingOnIncompleteCrawl() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
+        when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
+
+        SaveResult result = service.saveAll(COMPANY, List.of(record("E", "신입", "본문E")), false);
+
+        assertThat(result.getClosedCount()).isZero();
+        assertThat(c.isClosed()).isFalse();
+        assertThat(c.getMissingCount()).isEqualTo(1);
     }
 
     @Test

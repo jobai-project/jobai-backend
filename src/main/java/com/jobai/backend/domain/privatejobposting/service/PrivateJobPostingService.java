@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +33,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class PrivateJobPostingService {
 
+    /** 이 날 수만큼 연속으로 안 보이면 마감한다. */
+    private static final int CLOSE_AFTER_MISSING_DAYS = 2;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");   // 수집 스케줄과 같은 시간대
+
     private final PrivateJobPostingRepository repository;
     private final JobClassifier jobClassifier;
 
@@ -40,7 +45,8 @@ public class PrivateJobPostingService {
      * <ul>
      *   <li>신규(키 없음): insert → inserted 목록에 모음("신규만 export" 대상)</li>
      *   <li>기존(키 있음): 내용이 실제로 바뀐 경우(또는 마감 부활)에만 update, 아니면 lastSeenAt 만 갱신</li>
-     *   <li>이번 수집에 없는 기존 공고: {@code complete} 일 때만 마감 처리(is_closed)</li>
+     *   <li>이번 수집에 없는 기존 공고: {@code complete} 일 때만 안 보인 날로 세고, 이틀 연속이면 마감 처리(is_closed).
+     *       마감일이 이미 지난 공고는 처음 안 보인 날 바로 마감</li>
      * </ul>
      *
      * <p>기존 공고는 회사 단위로 <b>한 번에</b> 조회해 Map 으로 들고 upsert·마감에 모두 재사용한다.
@@ -128,8 +134,13 @@ public class PrivateJobPostingService {
 
         // 2) 마감 처리: DB 엔 있는데 이번 수집에 없는 공고 (이미 가진 Map 재사용 → 추가 조회 없음)
         int closedCount = 0;
+        LocalDate today = LocalDate.now(SEOUL);
         for (PrivateJobPosting p : existingMap.values()) {
-            if (complete && !seenJobIds.contains(p.getSourceJobId()) && !p.isClosed()) {
+            if (!complete || seenJobIds.contains(p.getSourceJobId()) || p.isClosed()) {
+                continue;
+            }
+            boolean pastDeadline = p.getDeadline() != null && p.getDeadline().isBefore(today);
+            if (p.recordMissing(today) >= CLOSE_AFTER_MISSING_DAYS || pastDeadline) {
                 p.markClosed(now);
                 closedCount++;
             }

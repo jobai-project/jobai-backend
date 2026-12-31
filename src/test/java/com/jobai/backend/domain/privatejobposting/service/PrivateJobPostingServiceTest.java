@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -68,13 +69,13 @@ class PrivateJobPostingServiceTest {
         List<JobRecord> fewer = records.subList(0, records.size() - 1);  // 6건만
         service.saveAll("kakao", fewer, true);
 
-        // 빠진 그 공고가 is_closed=true 됐나 확인
+        // 처음 빠진 날에는 세기만 하고 닫지 않는다 (이틀 연속일 때의 마감은 FalseCloseScenarioTest)
         String droppedId = String.valueOf(records.get(records.size() - 1).getJobId());
         PrivateJobPosting dropped =
                 repository.findByCompanyAndSourceJobId("kakao", droppedId).orElseThrow();
         System.out.println("빠진 공고 " + droppedId + " closed=" + dropped.isClosed());
-        // → closed=true 면 마감 처리 작동!
-        assertTrue(dropped.isClosed(), "누락 공고는 마감 처리되어야 함");
+        assertEquals(1, dropped.getMissingCount(), "누락 횟수 1");
+        assertFalse(dropped.isClosed(), "하루 빠진 공고는 열려 있어야 함");
     }
 
     @Test
