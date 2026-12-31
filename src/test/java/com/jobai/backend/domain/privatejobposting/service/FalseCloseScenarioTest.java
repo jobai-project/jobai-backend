@@ -2,6 +2,7 @@ package com.jobai.backend.domain.privatejobposting.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobai.backend.domain.crawler.service.DeclarativeCrawler;
+import com.jobai.backend.domain.crawler.service.JobRecord;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
 import com.jobai.backend.domain.privatejobposting.repository.PrivateJobPostingRepository;
 import com.sun.net.httpserver.HttpExchange;
@@ -11,6 +12,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +49,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * 부분 수집 때 공고가 잘못 마감되는지 잰다. 운영과 같은 경로(스펙 로드 → 수집 엔진 → 저장)를 지난다.
@@ -165,6 +169,8 @@ class FalseCloseScenarioTest {
 
     @MockitoBean private JobClassifier jobClassifier;   // LLM 분류는 부르지 않는다
     @Autowired private PrivateJobCollectService collectService;
+    @Autowired private PrivateJobPostingService postingService;
+    @Autowired private CrawlStatusRecorder statusRecorder;
     @Autowired private PrivateJobPostingRepository repository;
     @Autowired private JdbcTemplate jdbc;
 
@@ -235,6 +241,35 @@ class FalseCloseScenarioTest {
         String expected = c.expected().get(STAGE);
         TABLE.add("| " + c.name() + " | " + actual.replace("/", " | ") + " | " + (actual.equals(expected) ? "같음" : "다름 " + expected) + " |");
         assertThat(actual).as(c.name() + " (잘못 마감/마감 못 함/늦어진 일수)").isEqualTo(expected);
+    }
+
+    /** 꺼진 회사는 사이트에 접속하지 않고, 이미 열린 공고도 그대로 둔다. 다른 회사 수집의 영향도 받지 않는다. */
+    @Test
+    void disabledCompanyKeepsPostings() throws Exception {
+        List<JobRecord> records = new ArrayList<>();
+        for (int i = 0; i < 53; i++) {
+            JobRecord r = new JobRecord();
+            r.put("job_id", "a" + i);
+            r.put("title", "공고 " + i);
+            records.add(r);
+        }
+        postingService.saveAll("ably", records, true);
+        DeclarativeCrawler crawler = mock(DeclarativeCrawler.class);   // 꺼지지 않았더라도 실제 사이트로 나가지 않게 한다
+        PrivateJobCollectService ably = new PrivateJobCollectService(crawler, postingService, jobClassifier, statusRecorder);
+        expired = false;
+        site = Site.ALL;
+        today = Day.ok(300);
+        writeSpec();
+
+        for (int day = 0; day < 5; day++) {
+            passOneDay();
+            assertThat(ably.collectAndSave("ably").getClosedCount()).isZero();
+            collectService.collectAndSave(COMPANY);
+        }
+
+        verifyNoInteractions(crawler);
+        assertThat(repository.findAllByCompany("ably")).hasSize(53)
+                .allMatch(p -> !p.isClosed() && p.getMissingCount() == 0);
     }
 
     /** 저장된 날짜를 하루 앞당겨 하루가 지난 것처럼 만든다. 공고 마감일은 사이트가 주는 값이라 그대로 둔다. */

@@ -65,6 +65,11 @@ public class PrivateJobCollectService {
                     "요청 회사(" + company + ")와 스펙 company(" + specCompany + ")가 일치하지 않습니다");
         }
 
+        if (!spec.isEnabled()) {
+            log.info("[{}] 수집이 꺼져 있어 건너뜁니다 (스펙 enabled: false)", company);
+            return SaveResult.empty();
+        }
+
         CollectResult collected;
         try {
             collected = crawler.collectWithStatus(spec);

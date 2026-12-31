@@ -23,6 +23,9 @@ import java.util.Map;
 public class CrawlSpec {
 
     private String company;
+
+    /** false 면 어떤 경로로 부르든 수집하지 않는다(사이트에 접속하지 않음). 기존 공고는 그대로 둔다. */
+    private boolean enabled = true;
     private String companyNameKo;
     private String entryUrl;
     private String sourceType = "json";   // json | html | embedded_json (현재 json 만 처리)
