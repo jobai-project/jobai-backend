@@ -3,6 +3,7 @@ package com.jobai.backend.domain.privatejobposting.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.jobai.backend.domain.crawler.service.CollectResult;
+import com.jobai.backend.domain.crawler.service.CollectResult.IncompleteReason;
 import com.jobai.backend.domain.crawler.service.DeclarativeCrawler;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
 import com.jobai.backend.domain.crawler.spec.CrawlSpec;
@@ -37,6 +38,7 @@ public class PrivateJobCollectService {
     private final DeclarativeCrawler crawler;
     private final PrivateJobPostingService savingService;
     private final JobClassifier jobClassifier;
+    private final CrawlStatusRecorder statusRecorder;
 
     // YAML 파서는 상태 없는 도구라 주입받지 않고 내부에서 직접 생성한다.
     // (기본 JSON ObjectMapper 와 빈이 충돌하는 문제를 피함)
@@ -63,13 +65,24 @@ public class PrivateJobCollectService {
                     "요청 회사(" + company + ")와 스펙 company(" + specCompany + ")가 일치하지 않습니다");
         }
 
-        CollectResult collected = crawler.collectWithStatus(spec);
-        log.info("[{}] 수집 {}건", company, collected.records().size());   // specCompany → company
-        if (!collected.complete()) {
-            log.warn("[{}] 미완료 수집({}) — 안 보인 공고를 마감하지 않습니다", company, collected.incompleteReason());
+        CollectResult collected;
+        try {
+            collected = crawler.collectWithStatus(spec);
+        } catch (RuntimeException e) {
+            statusRecorder.record(company, IncompleteReason.FETCH_ERROR, 0);
+            throw e;
         }
+        int count = collected.records().size();
+        log.info("[{}] 수집 {}건", company, count);   // specCompany → company
 
-        SaveResult result = savingService.saveAll(company, collected.records(), collected.complete());
+        SaveResult result;
+        try {
+            result = savingService.saveAll(company, collected.records(), collected.complete());
+        } catch (RuntimeException e) {
+            statusRecorder.record(company, IncompleteReason.SAVE_ERROR, count);
+            throw e;
+        }
+        statusRecorder.record(company, collected.incompleteReason(), count);
         log.info("[{}] 저장 결과 {}", company, result);
 
         // 신규 공고만 직무 분류 (LLM 1회). 기존 공고는 이미 분류돼 있어 건드리지 않음.

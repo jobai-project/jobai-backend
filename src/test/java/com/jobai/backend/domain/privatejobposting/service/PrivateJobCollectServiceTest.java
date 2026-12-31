@@ -7,6 +7,7 @@ import com.jobai.backend.domain.privatejobposting.service.JobClassifier;
 import com.jobai.backend.domain.privatejobposting.service.JobClassifier.ClassificationResult;
 import com.jobai.backend.domain.privatejobposting.entity.PrivateJobPosting;
 import com.jobai.backend.domain.crawler.service.CollectResult;
+import com.jobai.backend.domain.crawler.service.CollectResult.IncompleteReason;
 import com.jobai.backend.domain.crawler.service.DeclarativeCrawler;
 import com.jobai.backend.domain.crawler.service.JobRecord;
 import com.jobai.backend.domain.crawler.spec.CrawlSpec;
@@ -51,8 +52,11 @@ class PrivateJobCollectServiceTest {
     @Mock
     private JobClassifier jobClassifier;
 
+    @Mock
+    private CrawlStatusRecorder statusRecorder;
+
     private PrivateJobCollectService service() {
-        return new PrivateJobCollectService(crawler, savingService, jobClassifier);
+        return new PrivateJobCollectService(crawler, savingService, jobClassifier, statusRecorder);
     }
 
     private JobRecord record(String jobId, String title) {
@@ -82,6 +86,27 @@ class PrivateJobCollectServiceTest {
         ArgumentCaptor<List<JobRecord>> recCaptor = ArgumentCaptor.forClass(List.class);
         verify(savingService).saveAll(eq("testco"), recCaptor.capture(), eq(true));
         assertThat(recCaptor.getValue()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("미완료 수집이면 saveAll 에 미완료로 넘기고 이유를 기록한다")
+    void passesIncompleteReason() {
+        when(crawler.collectWithStatus(any(CrawlSpec.class)))
+                .thenReturn(new CollectResult(List.of(record("1", "x")), IncompleteReason.MAX_PAGES));
+        when(savingService.saveAll(eq("testco"), any(), eq(false))).thenReturn(SaveResult.empty());
+
+        service().collectAndSave("testco");
+
+        verify(savingService).saveAll(eq("testco"), any(), eq(false));
+        verify(statusRecorder).record("testco", IncompleteReason.MAX_PAGES, 1);
+    }
+
+    @Test
+    @DisplayName("수집이 실패하면 이유를 기록하고 예외는 그대로 던진다")
+    void recordsFailures() {
+        when(crawler.collectWithStatus(any(CrawlSpec.class))).thenThrow(new IllegalStateException("500"));
+        assertThatThrownBy(() -> service().collectAndSave("testco")).hasMessage("500");
+        verify(statusRecorder).record("testco", IncompleteReason.FETCH_ERROR, 0);
     }
 
     @Test
