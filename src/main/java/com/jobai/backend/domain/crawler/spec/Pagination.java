@@ -11,7 +11,7 @@ import lombok.Setter;
  * <p>type: "page_number" | "offset" | "none"
  * <ul>
  *   <li>page_number: param 에 페이지 번호(start 부터 +1). 빈 페이지면 종료.</li>
- *   <li>offset: param 에 오프셋(start 부터 +size). 빈 페이지면 종료.</li>
+ *   <li>offset: param 에 오프셋(start 부터 +size, size 가 없으면 받은 건수만큼). 빈 페이지면 종료.</li>
  *   <li>none: 한 번만 요청.</li>
  * </ul>
  */
@@ -23,7 +23,7 @@ public class Pagination {
     private String type = "none";
     private String param;
     private Integer start;     // 기본: page_number=1, offset=0
-    private Integer size = 100;
+    private Integer size;      // offset 이동량. 없으면 실제 받은 건수만큼 이동
     private Integer maxPages = 50;   // 무한루프 방지 상한
 
     /** start 기본값: page_number 면 1, offset 이면 0. */
