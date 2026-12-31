@@ -64,8 +64,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * </ul>
  *
  * <p>예상 결과는 고치기 전에 정했다. 순서는 [수정 전, 1번, 1+2번, 1+2+3번] 이고 형식은 "잘못 마감/마감 못 함/늦어진 일수".
+ * 다섯 번째는 "4번 = 쪽 번호 방식 명세에 적힌 size 보다 적은 한 쪽이면 끝까지 받은 것으로 본다" 까지 더한 것.
+ * 쪽 번호 방식의 가짜 명세에는 size 를 적는다. 4번 전에는 이 값을 읽지 않으므로 앞 단계 결과에 영향이 없다.
  * 1번 = 미완료 수집이면 마감 안 함, 2번 = 이틀 연속 안 보이면 마감, 3번 = offset 이동량 수정.
- * 환경변수 FALSE_CLOSE_STAGE(0~3, 기본 3)로 비교할 단계를 고른다.
+ * 환경변수 FALSE_CLOSE_STAGE(0~4, 기본 4)로 비교할 단계를 고른다.
  */
 @DataJpaTest
 @ActiveProfiles("test")
@@ -75,10 +77,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Testcontainers(disabledWithoutDocker = true)
 class FalseCloseScenarioTest {
 
-    /** 한 번에 전부(ALL), 100건씩 쪽 번호(PAGE), 5건씩 60쪽(PAGE5), size 를 안 적은 offset 20건씩(OFFSET). _TOTAL 은 응답에 총건수가 있다. */
-    enum Site { ALL, ALL_TOTAL, PAGE, PAGE_TOTAL, PAGE5, OFFSET }
+    /** 한 번에 전부(ALL), 100건씩 쪽 번호(PAGE), 5건씩 60쪽(PAGE5), 한 쪽에 500건까지라 늘 한 쪽(SINGLE), size 를 안 적은 offset 20건씩(OFFSET). _TOTAL 은 응답에 총건수가 있다. */
+    enum Site { ALL, ALL_TOTAL, PAGE, PAGE_TOTAL, PAGE5, OFFSET, SINGLE }
 
-    /** alive: 사이트에 실제로 열린 수, served: ALL 이 실제로 준 수, emptyPage/errorPage: 고장 난 쪽(0=없음), sameDay: 앞 수집과 같은 날 */
+    /** alive: 사이트에 실제로 열린 수, served: 사이트가 실제로 준 수, emptyPage/errorPage: 고장 난 쪽(0=없음), sameDay: 앞 수집과 같은 날 */
     record Day(int alive, int served, int emptyPage, int errorPage, boolean sameDay) {
         static Day of(int alive, int served) { return new Day(alive, served, 0, 0, false); }
         static Day ok(int alive) { return of(alive, alive); }
@@ -100,46 +102,51 @@ class FalseCloseScenarioTest {
         Day full = Day.ok(300), partial = Day.of(300, 270);
         return Stream.of(
                 // 기존 8개 상황. 응답만 봐서는 일부인지 알 수 없는 경우
-                c("0건 수집", Site.ALL, List.of(Day.of(300, 0)), "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("1건만 수집", Site.ALL, List.of(Day.of(300, 1)), "299/0/-", "299/0/-", "0/0/-", "0/0/-"),
-                c("30건만 수집", Site.ALL, List.of(Day.of(300, 30)), "270/0/-", "270/0/-", "0/0/-", "0/0/-"),
-                c("150건만 수집", Site.ALL, List.of(Day.of(300, 150)), "150/0/-", "150/0/-", "0/0/-", "0/0/-"),
-                c("270건만 수집", Site.ALL, List.of(partial), "30/0/-", "30/0/-", "0/0/-", "0/0/-"),
-                c("300건 전체 수집", Site.ALL, List.of(full), "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("정상: 270건만 남음", Site.ALL, List.of(Day.ok(270)), "0/0/0", "0/0/0", "0/30/-", "0/30/-"),
-                c("정상: 모두 끝나 0건", Site.ALL, List.of(Day.ok(0)), "0/300/-", "0/300/-", "0/300/-", "0/300/-"),
+                c("0건 수집", Site.ALL, List.of(Day.of(300, 0)), "0/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("1건만 수집", Site.ALL, List.of(Day.of(300, 1)), "299/0/-", "299/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("30건만 수집", Site.ALL, List.of(Day.of(300, 30)), "270/0/-", "270/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("150건만 수집", Site.ALL, List.of(Day.of(300, 150)), "150/0/-", "150/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("270건만 수집", Site.ALL, List.of(partial), "30/0/-", "30/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("300건 전체 수집", Site.ALL, List.of(full), "0/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("정상: 270건만 남음", Site.ALL, List.of(Day.ok(270)), "0/0/0", "0/0/0", "0/30/-", "0/30/-", "0/30/-"),
+                c("정상: 모두 끝나 0건", Site.ALL, List.of(Day.ok(0)), "0/300/-", "0/300/-", "0/300/-", "0/300/-", "0/300/-"),
                 // 지난번에 함께 잰 상황
-                c("정상: 30건만 남음", Site.ALL, List.of(Day.ok(30)), "0/0/0", "0/0/0", "0/270/-", "0/270/-"),
-                c("270건 남았는데 150건만 수집", Site.ALL, List.of(Day.of(270, 150)), "120/0/0", "120/0/0", "0/30/-", "0/30/-"),
-                c("마감일 지남, 사이트에 남아 있음", Site.ALL, List.of(Day.of(270, 300)), "0/30/-", "0/30/-", "0/30/-", "0/30/-"),
-                c("마감일 지남, 사이트에서 사라짐", Site.ALL, List.of(Day.ok(270)), "0/0/0", "0/0/0", "0/0/0", "0/0/0"),
+                c("정상: 30건만 남음", Site.ALL, List.of(Day.ok(30)), "0/0/0", "0/0/0", "0/270/-", "0/270/-", "0/270/-"),
+                c("270건 남았는데 150건만 수집", Site.ALL, List.of(Day.of(270, 150)), "120/0/0", "120/0/0", "0/30/-", "0/30/-", "0/30/-"),
+                c("마감일 지남, 사이트에 남아 있음", Site.ALL, List.of(Day.of(270, 300)), "0/30/-", "0/30/-", "0/30/-", "0/30/-", "0/30/-"),
+                c("마감일 지남, 사이트에서 사라짐", Site.ALL, List.of(Day.ok(270)), "0/0/0", "0/0/0", "0/0/0", "0/0/0", "0/0/0"),
                 // 기존 가짜 사이트 3개 상황과 비교용 정상·오류
-                c("2쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("60쪽인데 50쪽 상한", Site.PAGE5, List.of(full), "50/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("offset 에 size 없음", Site.OFFSET, List.of(full), "240/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("정상 3쪽", Site.PAGE, List.of(full), "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("2쪽이 500 오류", Site.PAGE, List.of(Day.error(300, 2)), "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("2쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("60쪽인데 50쪽 상한", Site.PAGE5, List.of(full), "50/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("offset 에 size 없음", Site.OFFSET, List.of(full), "240/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("정상 3쪽", Site.PAGE, List.of(full), "0/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("2쪽이 500 오류", Site.PAGE, List.of(Day.error(300, 2)), "0/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
                 // 추가: 첫날 부분, 다음 날 전체
-                c("첫날 270건, 다음 날 전체", Site.ALL, List.of(partial, full), "30/0/-", "30/0/-", "0/0/-", "0/0/-"),
-                c("270건, 전체, 270건", Site.ALL, List.of(partial, full, partial), "30/0/-", "30/0/-", "0/0/-", "0/0/-"),
+                c("첫날 270건, 다음 날 전체", Site.ALL, List.of(partial, full), "30/0/-", "30/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("270건, 전체, 270건", Site.ALL, List.of(partial, full, partial), "30/0/-", "30/0/-", "0/0/-", "0/0/-", "0/0/-"),
                 // 추가: 연속 부분 수집. 알아볼 단서가 없으면 끝까지 고쳐도 못 막는다
-                c("이틀 연속 270건", Site.ALL, List.of(partial, partial), "30/0/-", "30/0/-", "30/0/-", "30/0/-"),
-                c("이틀 연속 270건, 총건수 있음", Site.ALL_TOTAL, List.of(partial, partial), "30/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("같은 날 두 번 270건", Site.ALL, List.of(partial, partial.again()), "30/0/-", "30/0/-", "0/0/-", "0/0/-"),
+                c("이틀 연속 270건", Site.ALL, List.of(partial, partial), "30/0/-", "30/0/-", "30/0/-", "30/0/-", "30/0/-"),
+                c("이틀 연속 270건, 총건수 있음", Site.ALL_TOTAL, List.of(partial, partial), "30/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("같은 날 두 번 270건", Site.ALL, List.of(partial, partial.again()), "30/0/-", "30/0/-", "0/0/-", "0/0/-", "0/0/-"),
                 // 추가: 끝난 공고가 며칠 뒤에 마감되는지
-                c("30건 끝남, 3일", Site.ALL, List.of(Day.ok(270), Day.ok(270), Day.ok(270)), "0/0/0", "0/0/0", "0/0/1", "0/0/1"),
-                c("30건 끝남, 둘째 날 2쪽이 빈 응답", Site.PAGE, List.of(Day.ok(270), Day.empty(270, 2), Day.ok(270)), "170/0/0", "0/0/0", "0/0/2", "0/0/2"),
-                c("30건 끝남, offset 에 size 없음, 3일", Site.OFFSET, List.of(Day.ok(270), Day.ok(270), Day.ok(270)), "210/0/0", "0/30/-", "0/30/-", "0/0/1"),
-                c("100건 끝나 딱 2쪽, 총건수 없음, 5일", Site.PAGE, List.of(Day.ok(200), Day.ok(200), Day.ok(200), Day.ok(200), Day.ok(200)), "0/0/0", "0/100/-", "0/100/-", "0/100/-"),
-                c("100건 끝나 딱 2쪽, 총건수 있음, 3일", Site.PAGE_TOTAL, List.of(Day.ok(200), Day.ok(200), Day.ok(200)), "0/0/0", "0/0/0", "0/0/1", "0/0/1"),
+                c("30건 끝남, 3일", Site.ALL, List.of(Day.ok(270), Day.ok(270), Day.ok(270)), "0/0/0", "0/0/0", "0/0/1", "0/0/1", "0/0/1"),
+                c("30건 끝남, 둘째 날 2쪽이 빈 응답", Site.PAGE, List.of(Day.ok(270), Day.empty(270, 2), Day.ok(270)), "170/0/0", "0/0/0", "0/0/2", "0/0/2", "0/0/2"),
+                c("30건 끝남, offset 에 size 없음, 3일", Site.OFFSET, List.of(Day.ok(270), Day.ok(270), Day.ok(270)), "210/0/0", "0/30/-", "0/30/-", "0/0/1", "0/0/1"),
+                c("100건 끝나 딱 2쪽, 총건수 없음, 5일", Site.PAGE, List.of(Day.ok(200), Day.ok(200), Day.ok(200), Day.ok(200), Day.ok(200)), "0/0/0", "0/100/-", "0/100/-", "0/100/-", "0/100/-"),
+                c("100건 끝나 딱 2쪽, 총건수 있음, 3일", Site.PAGE_TOTAL, List.of(Day.ok(200), Day.ok(200), Day.ok(200)), "0/0/0", "0/0/0", "0/0/1", "0/0/1", "0/0/1"),
                 // 추가: 중간 쪽이 빈 응답
-                c("이틀 연속 2쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 2), Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("마지막 쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 3)), "100/0/-", "0/0/-", "0/0/-", "0/0/-"),
-                c("2쪽이 빈 응답, 총건수 있음", Site.PAGE_TOTAL, List.of(Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-"));
+                c("이틀 연속 2쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 2), Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("마지막 쪽이 빈 응답, 총건수 없음", Site.PAGE, List.of(Day.empty(300, 3)), "100/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                c("2쪽이 빈 응답, 총건수 있음", Site.PAGE_TOTAL, List.of(Day.empty(300, 2)), "200/0/-", "0/0/-", "0/0/-", "0/0/-", "0/0/-"),
+                // 추가: 한 쪽을 덜 준 상태. 0~2단계는 재지 않는다
+                c("한 쪽뿐인데 이틀 연속 270건만 줌", Site.SINGLE, List.of(partial, partial), "", "", "", "0/0/-", "30/0/-"),
+                c("한 쪽뿐인데 하루만 270건을 줌", Site.SINGLE, List.of(partial, full), "", "", "", "0/0/-", "0/0/-"),
+                c("마지막 쪽을 이틀 연속 30건 덜 줌", Site.PAGE, List.of(partial, partial), "", "", "", "30/0/-", "30/0/-"),
+                c("한 쪽뿐, 30건 끝남, 3일", Site.SINGLE, List.of(Day.ok(270), Day.ok(270), Day.ok(270)), "", "", "", "0/30/-", "0/0/1"));
     }
 
     private static final String COMPANY = "fakesite";
-    private static final int STAGE = Integer.parseInt(System.getenv().getOrDefault("FALSE_CLOSE_STAGE", "3"));
+    private static final int STAGE = Integer.parseInt(System.getenv().getOrDefault("FALSE_CLOSE_STAGE", "4"));
     private static final List<String> TABLE = new ArrayList<>();
     private static HttpServer server;
     private static Path spec;
@@ -290,7 +297,7 @@ class FalseCloseScenarioTest {
     private static void writeSpec() throws IOException {
         String pagination = switch (site) {
             case ALL, ALL_TOTAL -> "{type: none}";
-            case PAGE, PAGE_TOTAL, PAGE5 -> "{type: page_number, param: page, start: 1}";
+            case PAGE, PAGE_TOTAL, PAGE5, SINGLE -> "{type: page_number, param: page, start: 1, size: " + pageSize() + "}";
             case OFFSET -> "{type: offset, param: from, start: 0}";
         };
         Files.writeString(spec, """
@@ -302,12 +309,16 @@ class FalseCloseScenarioTest {
                 """.formatted(COMPANY, server.getAddress().getPort(), pagination));
     }
 
+    private static int pageSize() {
+        return switch (site) { case ALL, ALL_TOTAL -> today.served(); case PAGE, PAGE_TOTAL -> 100; case PAGE5 -> 5; case OFFSET -> 20; case SINGLE -> 500; };
+    }
+
     private static void serve(HttpExchange ex) throws IOException {
         String query = ex.getRequestURI().getQuery();
         int value = query == null ? 1 : Integer.parseInt(query.replaceAll("\\D", ""));
-        int size = switch (site) { case ALL, ALL_TOTAL -> today.served(); case PAGE, PAGE_TOTAL -> 100; case PAGE5 -> 5; case OFFSET -> 20; };
+        int size = pageSize();
         int from = site == Site.OFFSET ? value : (value - 1) * size;
-        int listed = Math.max(today.alive(), today.served());
+        int listed = site.name().startsWith("ALL") ? Math.max(today.alive(), today.served()) : today.served();
         boolean error = site != Site.OFFSET && value == today.errorPage();
         List<Map<String, Object>> rows = new ArrayList<>();
         for (int i = from; i < Math.min(from + size, listed) && (today.emptyPage() == 0 || value != today.emptyPage()); i++) {
