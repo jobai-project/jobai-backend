@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.mockito.Mockito.*;
 
@@ -85,6 +86,21 @@ DailyJobSchedulerTest {
         inOrder.verify(embeddingBatchService).generateAllMissingEmbeddings();
         inOrder.verify(privateMatchBatchService).scoreNewAndUpdatedPostings();
         inOrder.verify(publicMatchBatchService).scoreNewAndUpdatedPostings();
+    }
+
+    @Test
+    @DisplayName("예약 실행은 켜져 있을 때만 파이프라인을 돌리고, 직접 실행은 꺼져 있어도 돈다")
+    void scheduledRun_스위치() {
+        ReflectionTestUtils.setField(scheduler, "scheduleEnabled", false);
+        scheduler.scheduledRun();
+        verify(privateJobBatchCollectService, never()).collectAll();
+
+        scheduler.runDailyPipeline();
+        verify(privateJobBatchCollectService, times(1)).collectAll();
+
+        ReflectionTestUtils.setField(scheduler, "scheduleEnabled", true);
+        scheduler.scheduledRun();
+        verify(privateJobBatchCollectService, times(2)).collectAll();
     }
 
     @Test
