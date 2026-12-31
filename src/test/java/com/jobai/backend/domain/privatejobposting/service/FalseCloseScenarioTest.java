@@ -275,7 +275,7 @@ class FalseCloseScenarioTest {
         int listed = Math.max(today.alive(), today.served());
         boolean error = site != Site.OFFSET && value == today.errorPage();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (int i = from; i < Math.min(from + size, listed) && value != today.emptyPage(); i++) {
+        for (int i = from; i < Math.min(from + size, listed) && (today.emptyPage() == 0 || value != today.emptyPage()); i++) {
             Map<String, Object> row = new HashMap<>(Map.of("id", i, "title", "공고 " + i, "body", "본문 " + i));
             if (expired && i >= 270) row.put("due", "2020-01-31");
             rows.add(row);
