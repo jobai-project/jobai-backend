@@ -62,11 +62,16 @@ services:
       DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY}
 
       # 측정 전용 환경이므로 배치/크롤링은 기본 OFF다. 값이 누락돼도 꺼진 채로 뜨도록
-      # 폴백을 false로 둔다(애플리케이션 기본값은 true라 폴백이 없으면 조용히 되살아난다).
-      # 다시 켜려면 GitHub 저장소 변수에서 해당 값을 true로 설정한다.
+      # 폴백을 OFF 쪽에 둔다(애플리케이션 기본값이 ON이라, 폴백이 없으면 조용히 되살아난다).
+      #
+      # daily/techcard는 enabled=false를 쓰면 안 된다. 빈이 사라지는데
+      # DailyJobSchedulerController가 DailyJobScheduler를 생성자로 주입받으므로
+      # 컨텍스트 기동이 통째로 실패한다. 빈은 살려두고 cron을 '-'(Spring의
+      # Scheduled.CRON_DISABLED)로 지정해 트리거만 없앤다.
+      # public-job.sync는 scheduledSync()가 플래그를 보고 반환하므로 enabled로 끈다.
       PUBLIC_JOB_SYNC_ENABLED: ${PUBLIC_JOB_SYNC_ENABLED:-false}
-      DAILY_SCHEDULER_ENABLED: ${DAILY_SCHEDULER_ENABLED:-false}
-      TECHCARD_SCHEDULER_ENABLED: ${TECHCARD_SCHEDULER_ENABLED:-false}
+      DAILY_SCHEDULER_CRON: ${DAILY_SCHEDULER_CRON:--}
+      TECHCARD_SCHEDULER_CRON: ${TECHCARD_SCHEDULER_CRON:--}
 
       SES_FROM_EMAIL: ${SES_FROM_EMAIL}
 
