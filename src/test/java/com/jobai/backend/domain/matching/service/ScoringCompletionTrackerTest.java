@@ -11,7 +11,9 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,8 +115,92 @@ class ScoringCompletionTrackerTest {
         assertThat(value("completed")).isEqualTo("2");
     }
 
+    @Test
+    @DisplayName("같은 실행을 다시 발행하면 이전 발행분이 섞여 와도 남은 대상이 끝날 때 한 번만 완료된다")
+    void 재발행_이전메시지섞임() {
+        startRun(10);
+        for (int i = 0; i < 4; i++) tracker.record(runId, "1:" + i, true);
+
+        // 0~4는 점수가 있어 대상에서 빠졌다. 4는 점수만 저장하고 기록 전에 죽어 다시 전달될 메시지다
+        tracker.startRun(runId, List.of("1:5", "1:6", "1:7", "1:8", "1:9"));
+        tracker.record(runId, "1:4", true);
+        for (int i = 5; i < 9; i++) {
+            tracker.record(runId, "1:" + i, true); // 이전 발행분
+            tracker.record(runId, "1:" + i, true); // 이번 발행분
+        }
+        verify(notifications, never()).sendNotificationsForExistingScores();
+
+        tracker.record(runId, "1:9", true);
+        tracker.record(runId, "1:9", true);
+
+        verify(notifications, times(1)).sendNotificationsForExistingScores();
+        assertThat(value("completed")).isEqualTo("5");
+        assertThat(value("total")).isEqualTo("5");
+    }
+
+    @Test
+    @DisplayName("다시 발행하는 순간 지워진 기록은 이번에 발행한 메시지가 다시 남긴다")
+    void 재발행_지워진기록복구() {
+        startRun(3);
+        // 재발행 대상을 고른 직후, 기록을 지우기 직전에 이전 발행분 처리가 끝난 경우
+        tracker.record(runId, "1:0", true);
+        startRun(3);
+        assertThat(value("completed")).isNull();
+
+        for (int i = 0; i < 3; i++) tracker.record(runId, "1:" + i, true);
+
+        verify(notifications, times(1)).sendNotificationsForExistingScores();
+    }
+
+    @Test
+    @DisplayName("재발행 중에 이전 발행분이 동시에 처리돼도 완료가 빠지거나 겹치지 않는다")
+    void 재발행_동시처리() {
+        for (int round = 0; round < 20; round++) {
+            String run = runId + "-" + round;
+            List<String> ids = IntStream.range(0, 50).mapToObj(i -> "1:" + i).toList();
+            tracker.startRun(run, ids);
+            CompletableFuture<Void> old = CompletableFuture.runAsync(
+                    () -> ids.subList(0, 49).parallelStream().forEach(id -> tracker.record(run, id, true)));
+            tracker.startRun(run, ids);
+            ids.parallelStream().forEach(id -> tracker.record(run, id, true));
+            old.join();
+
+            verify(notifications, times(round + 1)).sendNotificationsForExistingScores();
+            assertThat(redis.opsForValue().get("jobai:scoring:" + run + ":completed")).isEqualTo("50");
+        }
+    }
+
+    @Test
+    @DisplayName("알림까지 보낸 실행을 다시 발행해도 알림을 또 보내지 않는다")
+    void 완료된실행_재발행_알림중복없음() {
+        startRun(2);
+        tracker.record(runId, "1:0", true);
+        tracker.record(runId, "1:1", false);
+
+        tracker.startRun(runId, List.of("1:1"));
+        tracker.record(runId, "1:1", true);
+
+        verify(notifications, times(1)).sendNotificationsForExistingScores();
+    }
+
+    @Test
+    @DisplayName("알림 담당이 죽은 뒤 다시 발행하면 새 대상의 마지막 이벤트가 알림을 맡는다")
+    void 담당종료후_재발행_알림복구() {
+        startRun(2);
+        tracker.record(runId, "1:1", false);
+        doThrow(new AppKilled()).when(notifications).sendNotificationsForExistingScores();
+        assertThatThrownBy(() -> tracker.record(runId, "1:0", true)).isInstanceOf(AppKilled.class);
+        reset(notifications);
+
+        tracker.startRun(runId, List.of("1:1"));
+        tracker.record(runId, "1:0", true);
+        tracker.record(runId, "1:1", true);
+
+        verify(notifications, times(1)).sendNotificationsForExistingScores();
+    }
+
     private void startRun(int total) {
-        redis.opsForValue().set("jobai:scoring:" + runId + ":total", String.valueOf(total));
+        tracker.startRun(runId, IntStream.range(0, total).mapToObj(i -> "1:" + i).toList());
     }
 
     private String value(String name) {

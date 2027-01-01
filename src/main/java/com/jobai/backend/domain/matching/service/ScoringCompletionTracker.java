@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -27,10 +28,12 @@ public class ScoringCompletionTracker {
     /**
      * 처리됨 표시와 카운터 증가를 한 번에 수행한다. 도중에 앱이 죽어도 한쪽만 남지 않는다.
      * 같은 이벤트가 다시 오면 카운터는 그대로 두고 완료 여부만 다시 확인한다.
+     * 이번 발행 대상이 아닌 이벤트(같은 실행의 이전 발행분)는 세지 않는다.
      * 반환값: 전체가 끝났으면 1, 아니면 0.
      */
     private static final RedisScript<Long> RECORD = new DefaultRedisScript<>("""
-            local processed, completed, failed, total = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
+            local processed, completed, failed, total, targets = KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5]
+            if redis.call('EXISTS', targets) == 1 and redis.call('SISMEMBER', targets, ARGV[1]) == 0 then return 0 end
             if redis.call('SADD', processed, ARGV[1]) == 1 then
                 redis.call('INCR', completed)
                 if ARGV[2] == 'false' then redis.call('INCR', failed) end
@@ -42,8 +45,40 @@ public class ScoringCompletionTracker {
             return 0
             """, Long.class);
 
+    /**
+     * 준비해 둔 대상 목록으로 교체하면서 이전 발행의 기록을 한 번에 지운다.
+     * result가 있으면 이미 알림을 보낸 실행이므로 result와 담당 기록은 남긴다.
+     */
+    private static final RedisScript<Long> START = new DefaultRedisScript<>("""
+            redis.call('RENAME', KEYS[1], KEYS[2])
+            redis.call('EXPIRE', KEYS[2], ARGV[3])
+            redis.call('DEL', KEYS[3], KEYS[4], KEYS[5])
+            if redis.call('EXISTS', KEYS[6]) == 0 then redis.call('DEL', KEYS[7]) end
+            redis.call('SET', KEYS[8], ARGV[1], 'EX', ARGV[3])
+            redis.call('SET', KEYS[9], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """, Long.class);
+
     private final StringRedisTemplate stringRedisTemplate;
     private final BatchNotificationHelper batchNotificationHelper;
+
+    /**
+     * 실행을 시작한다. 반드시 이벤트 발행 전에 호출한다. 같은 pipelineRunId로 다시 호출하면 처음부터 다시 센다.
+     * 이전 발행분이 아직 처리 중이어도 안전하다. 대상이면 이번에 새로 발행한 메시지가 기록을 다시 남기고,
+     * 대상이 아니면 이미 점수가 있는 것이므로 셀 필요가 없다.
+     */
+    void startRun(String pipelineRunId, Collection<String> eventIds) {
+        String prefix = "jobai:scoring:" + pipelineRunId;
+        String stagingKey = prefix + ":targets:next";
+        stringRedisTemplate.delete(stagingKey);
+        stringRedisTemplate.opsForSet().add(stagingKey, eventIds.toArray(String[]::new));
+        stringRedisTemplate.execute(START,
+                List.of(stagingKey, prefix + ":targets", prefix + ":processed", prefix + ":completed",
+                        prefix + ":failed", prefix + ":result", prefix + ":notifier",
+                        prefix + ":total", prefix + ":startMs"),
+                String.valueOf(eventIds.size()), String.valueOf(System.currentTimeMillis()),
+                String.valueOf(TTL.toSeconds()));
+    }
 
     /** 이벤트 하나가 최종적으로 끝났음을 기록한다. 같은 이벤트로 여러 번 호출해도 1건으로 센다. */
     public void record(ScoringRequestEvent event, boolean success) {
@@ -56,7 +91,8 @@ public class ScoringCompletionTracker {
         String prefix = "jobai:scoring:" + pipelineRunId;
 
         Long finished = stringRedisTemplate.execute(RECORD,
-                List.of(prefix + ":processed", prefix + ":completed", prefix + ":failed", prefix + ":total"),
+                List.of(prefix + ":processed", prefix + ":completed", prefix + ":failed", prefix + ":total",
+                        prefix + ":targets"),
                 eventId, String.valueOf(success), String.valueOf(TTL.toSeconds()));
         if (Long.valueOf(1).equals(finished)) {
             complete(pipelineRunId, prefix, eventId);

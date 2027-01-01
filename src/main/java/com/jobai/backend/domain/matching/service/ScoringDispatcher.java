@@ -20,10 +20,8 @@ import com.jobai.backend.global.kafka.producer.KafkaScoringProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -43,7 +41,6 @@ public class ScoringDispatcher {
     private final NotificationRepository notificationRepository;
     private final KafkaScoringProducer kafkaScoringProducer;
     private final ScoringCompletionTracker completionTracker;
-    private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
     /** 발행 결과를 담는 record. pipelineRunId로 완료 추적이 가능하다. */
@@ -122,11 +119,10 @@ public class ScoringDispatcher {
             return new DispatchResult(pipelineRunId, 0);
         }
 
-        // 2단계: Redis에 total + startMs 저장 (이벤트 발행 전에 기록)
-        String totalKey = "jobai:scoring:" + pipelineRunId + ":total";
-        String startKey = "jobai:scoring:" + pipelineRunId + ":startMs";
-        stringRedisTemplate.opsForValue().set(totalKey, String.valueOf(entries.size()), Duration.ofHours(24));
-        stringRedisTemplate.opsForValue().set(startKey, String.valueOf(System.currentTimeMillis()), Duration.ofHours(24));
+        // 2단계: 이번 발행 대상과 시작 시각을 Redis에 기록 (이벤트 발행 전)
+        completionTracker.startRun(pipelineRunId, entries.stream()
+                .map(e -> ScoringCompletionTracker.eventId(e.resume().getId(), e.posting().getId()))
+                .toList());
 
         // 3단계: 이벤트 발행
         Map<String, CompletableFuture<?>> sends = new LinkedHashMap<>();
