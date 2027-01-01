@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.Map;
 
-@Tag(name = "Trigger", description = "테스트용 수동 실행")
+@Tag(name = "Trigger", description = "수동 실행 (관리자 전용)")
 public interface DailyJobSchedulerControllerDocs {
 
     @Operation(

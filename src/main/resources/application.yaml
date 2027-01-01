@@ -252,6 +252,7 @@ app:
     cookie:
       secure: true
     frontend-redirect-url: ${APP_FRONTEND_REDIRECT_URL:http://localhost:3000/oauth2/redirect}
+    admin-emails: ${ADMIN_EMAILS:}
   frontend-base-url: ${APP_FRONTEND_BASE_URL:https://app.jobai.site}
   s3:
     bucket: ${S3_BUCKET_NAME}
