@@ -341,6 +341,9 @@ def summary(results, labels):
 def campaign(exps, labels, kind, first, reps, parallel):
     build = {l: build_info(l) for l in labels}; results = []; used = collections.Counter(); stopped = set(); lk = threading.Lock()
     def batch(jobs):
+        # E0 은 시간을 비교하므로 하나씩 먼저 끝내고, 나머지를 동시에 돌린다
+        return go([j for j in jobs if j[0] == "E0"], 1) + go([j for j in jobs if j[0] != "E0"], parallel)
+    def go(jobs, width):
         q = queue.Queue(); [q.put(j) for j in jobs]; out = []
         def work(i):
             while True:
@@ -354,7 +357,7 @@ def campaign(exps, labels, kind, first, reps, parallel):
                         again = retry(e)
                     if not again: break
                     tag = f"-r{used[e]}"
-        ts = [threading.Thread(target=work, args=(i,)) for i in range(1, parallel + 1)]
+        ts = [threading.Thread(target=work, args=(i,)) for i in range(1, min(width, len(jobs)) + 1)]
         for t in ts: t.start(); time.sleep(4)
         for t in ts: t.join()
         return out
@@ -362,7 +365,9 @@ def campaign(exps, labels, kind, first, reps, parallel):
         if e in stopped: return False
         if used[e] >= RERUNS: stopped.add(e); print(f"{e}: 재실행 {RERUNS}번을 넘어 멈춤", flush=True); return False
         used[e] += 1; return True
-    jobs = [(e, l, k, "") for k in range(first, first + reps) for l in (labels if k % 2 else labels[::-1]) for e in exps]
+    # 같은 실험의 전후를 이웃하게 놓고, 먼저 도는 쪽을 회차와 실험마다 번갈아 바꾼다
+    jobs = [(e, l, k, "") for k in range(first, first + reps) for n, e in enumerate(exps)
+            for l in (labels if (k + n) % 2 else labels[::-1])]
     while jobs:
         out = batch(jobs); jobs = []
         # 같은 회차의 E0 가 불합격이면 그 회차의 다른 실험은 무효. E0 의 불합격 자체는 결과로 남긴다
