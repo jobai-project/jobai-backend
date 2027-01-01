@@ -61,7 +61,7 @@ class Stack:
         sh("docker", "network", "connect", "--alias", "lab", self.c("in"), self.c("lab")); sh("docker", "start", self.c("lab"))
         self.wait(lambda: "ok" in sh("docker", "exec", self.c("kafka"), "bash", "-c", "kafka-topics --bootstrap-server kafka:9092 --list >/dev/null 2>&1 && echo ok", check=False), 60, "kafka")
         self.wait(lambda: self.sql("select 1") == "1", 40, "db")
-        self.run("app", "-m", "1100m", *sum((["-e", e] for e in [
+        self.run("app", "-m", "1400m", *sum((["-e", e] for e in [
             "SPRING_PROFILES_ACTIVE=local,kafka", "POSTGRES_HOST=db", "POSTGRES_PORT=5432", "POSTGRES_DB=jobai", "POSTGRES_USER=postgres",
             "POSTGRES_PASSWORD=exp", "REDIS_HOST=lab", "REDIS_PORT=6379", "KAFKA_BOOTSTRAP_SERVERS=kafka:9092",
             "AI_SERVER_BASE_URL=http://lab:8001", "API_DATA_GO_KR_BASE_URL=http://lab:8001", f"JWT_SECRET={SECRET}",
