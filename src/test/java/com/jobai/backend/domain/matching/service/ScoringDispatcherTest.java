@@ -27,6 +27,8 @@ import org.springframework.data.redis.core.ValueOperations;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,6 +42,7 @@ class ScoringDispatcherTest {
     private JobEmbeddingRepository jobEmbeddingRepository;
     private NotificationRepository notificationRepository;
     private KafkaScoringProducer kafkaScoringProducer;
+    private ScoringCompletionTracker completionTracker;
     private StringRedisTemplate stringRedisTemplate;
     private ObjectMapper objectMapper;
 
@@ -53,6 +56,8 @@ class ScoringDispatcherTest {
         jobEmbeddingRepository = Mockito.mock(JobEmbeddingRepository.class);
         notificationRepository = Mockito.mock(NotificationRepository.class);
         kafkaScoringProducer = Mockito.mock(KafkaScoringProducer.class);
+        when(kafkaScoringProducer.send(any())).thenAnswer(i -> CompletableFuture.completedFuture(null));
+        completionTracker = Mockito.mock(ScoringCompletionTracker.class);
         stringRedisTemplate = Mockito.mock(StringRedisTemplate.class);
         objectMapper = new ObjectMapper();
 
@@ -63,6 +68,7 @@ class ScoringDispatcherTest {
                 jobEmbeddingRepository,
                 notificationRepository,
                 kafkaScoringProducer,
+                completionTracker,
                 stringRedisTemplate,
                 objectMapper
         );
@@ -180,6 +186,36 @@ class ScoringDispatcherTest {
         // Redis에 total, startMs 저장 검증
         verify(valueOps).set(contains(":total"), eq("1"), any());
         verify(valueOps).set(contains(":startMs"), anyString(), any());
+        verifyNoInteractions(completionTracker);
+    }
+
+    @Test
+    @DisplayName("발행 결과를 끝까지 기다렸다가 실패한 건만 실패로 기록한다")
+    void dispatchPrivateScoring_발행실패_실패기록() {
+        Resumes resume = createMockResume(1L, "test@test.com");
+        PrivateJobPosting ok = createMockPosting(100L);
+        PrivateJobPosting rejected = createMockPosting(101L);
+        List<JobEmbedding> embeddings = List.of(createMockEmbedding(100L), createMockEmbedding(101L));
+        when(resumesRepository.findAllActiveWithEmbedding()).thenReturn(List.of(resume));
+        when(privateJobPostingRepository.findActiveByValidCategories(anyList())).thenReturn(List.of(ok, rejected));
+        when(jobEmbeddingRepository.findBySourceAndSourceIdIn(eq(JobSource.PRIVATE), anyList())).thenReturn(embeddings);
+        when(notificationRepository.findByMemberEmail("test@test.com")).thenReturn(Optional.empty());
+        when(privateMatchScoreRepository.findByResumeId(1L)).thenReturn(List.of());
+        @SuppressWarnings("unchecked")
+        ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
+        when(kafkaScoringProducer.send(any())).thenAnswer(i -> {
+            ScoringRequestEvent event = i.getArgument(0);
+            return event.postingId() == 100L
+                    ? CompletableFuture.completedFuture(null)
+                    : CompletableFuture.supplyAsync(() -> { throw new IllegalStateException("거절"); },
+                            CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS));
+        });
+
+        dispatcher.dispatchPrivateScoring("run");
+
+        verify(completionTracker).record("run", "1:101", false);
+        verifyNoMoreInteractions(completionTracker);
     }
 
     // --- 헬퍼 메서드 ---

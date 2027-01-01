@@ -1,6 +1,8 @@
 package com.jobai.backend.global.config;
 
 import com.jobai.backend.global.ai.exception.AiServerUnavailableException;
+import com.jobai.backend.domain.matching.service.ScoringCompletionTracker;
+import com.jobai.backend.global.kafka.event.ScoringRequestEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -161,14 +163,21 @@ public class KafkaConfig {
      * 간격이 max.poll.interval.ms(기본 5분)보다 짧으면 Consumer가 그룹에서 빠지지 않는다.
      */
     @Bean
-    public CommonErrorHandler kafkaErrorHandler(KafkaOperations<String, Object> kafkaOperations) {
+    public CommonErrorHandler kafkaErrorHandler(KafkaOperations<String, Object> kafkaOperations,
+                                                ScoringCompletionTracker completionTracker) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 kafkaOperations,
                 (record, ex) -> new TopicPartition(record.topic() + ".DLT", -1)
         );
 
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(
-                recoverer,
+                (record, ex) -> {
+                    recoverer.accept(record, ex);
+                    // 재시도가 모두 끝난 뒤에만 실패로 센다
+                    if (record.value() instanceof ScoringRequestEvent event) {
+                        completionTracker.record(event, false);
+                    }
+                },
                 new FixedBackOff(1000L, 3L)
         );
 

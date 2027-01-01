@@ -1,7 +1,9 @@
 package com.jobai.backend.global.config;
 
+import com.jobai.backend.domain.matching.service.ScoringCompletionTracker;
 import com.jobai.backend.global.ai.exception.AiClientException;
 import com.jobai.backend.global.ai.exception.AiServerUnavailableException;
+import com.jobai.backend.global.kafka.event.ScoringRequestEvent;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.TopicPartition;
@@ -18,6 +20,8 @@ import org.springframework.kafka.listener.ConsumerAwareRebalanceListener;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.MessageListener;
+import org.springframework.kafka.support.serializer.JsonDeserializer;
+import org.springframework.kafka.support.serializer.JsonSerializer;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
@@ -32,11 +36,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** 운영 에러 핸들러를 실제 브로커에 붙여 재시도 횟수, DLT, 그룹 이탈 여부를 확인한다. */
 @EmbeddedKafka(partitions = 1, topics = {"outage", "outage.DLT", "bad", "bad.DLT"})
 class KafkaErrorHandlerTest {
 
+    private final ScoringCompletionTracker tracker = mock(ScoringCompletionTracker.class);
     private KafkaMessageListenerContainer<String, Object> container;
     private DefaultKafkaProducerFactory<String, Object> producerFactory;
 
@@ -65,6 +76,7 @@ class KafkaErrorHandlerTest {
         assertThat(attempts).hasValue(6);
         assertThat(lost).hasValue(0);
         assertThat(dltCount(broker, "outage.DLT", Duration.ofSeconds(2))).isZero();
+        verifyNoInteractions(tracker);
     }
 
     @Test
@@ -79,6 +91,8 @@ class KafkaErrorHandlerTest {
 
         assertThat(dltCount(broker, "bad.DLT", Duration.ofSeconds(20))).isEqualTo(1);
         assertThat(attempts).hasValue(4);
+        // 실패는 DLT로 보낸 뒤 한 번만 센다
+        verify(tracker, timeout(5_000).times(1)).record(any(ScoringRequestEvent.class), eq(false));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
     }
 
@@ -86,14 +100,15 @@ class KafkaErrorHandlerTest {
         producerFactory = new DefaultKafkaProducerFactory<>(
                 KafkaTestUtils.producerProps(broker));
         producerFactory.setKeySerializer(new StringSerializer());
-        producerFactory.setValueSerializer((topicName, data) -> data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        producerFactory.setValueSerializer(new JsonSerializer<>());
         KafkaTemplate<String, Object> template = new KafkaTemplate<>(producerFactory);
 
         Map<String, Object> props = KafkaTestUtils.consumerProps(topic + "-group", "false", broker);
         props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, maxPollInterval);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JsonDeserializer.class);
+        props.put(JsonDeserializer.TRUSTED_PACKAGES, "com.jobai.backend.*");
 
         ContainerProperties cp = new ContainerProperties(topic);
         cp.setAckMode(ContainerProperties.AckMode.RECORD);
@@ -105,10 +120,11 @@ class KafkaErrorHandlerTest {
             }
         });
         container = new KafkaMessageListenerContainer<>(new DefaultKafkaConsumerFactory<>(props), cp);
-        container.setCommonErrorHandler(new KafkaConfig().kafkaErrorHandler(template));
+        container.setCommonErrorHandler(new KafkaConfig().kafkaErrorHandler(template, tracker));
         container.start();
         ContainerTestUtils.waitForAssignment(container, 1);
-        template.send(topic, "k", "v");
+        template.send(topic, "k", new ScoringRequestEvent("run", 1L, 1L, "a@example.invalid", 2L, "PRIVATE", "jd",
+                List.of(), List.of(), List.of(), 1, 70, null, null, null, null, null, null));
     }
 
     private int dltCount(EmbeddedKafkaBroker broker, String topic, Duration timeout) {
