@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 lock = threading.Lock()
 S = {"mode": "normal", "delay": 0.5, "slow": 15.0, "public_delay": 4.0,
      "fail_last_of": 0, "calls": [], "inflight": 0, "ok_pairs": {}, "seen": set(), "public": 0}
-R = {"arm": 0, "count": 0, "fired": None, "frozen": False, "conns": set(), "writes": {}}
+R = {"arm": 0, "count": 0, "fired": None, "frozen": False, "conns": set(), "writes": {}, "rec_arm": 0, "rec": 0}
 
 
 class Quiet(BaseHTTPRequestHandler):
@@ -83,6 +83,8 @@ def set_mode(m):
 
 WRITE = re.compile(rb"\r\n(SADD|INCR|INCRBY|HINCRBY|HSET|SET|EVAL|EVALSHA|MULTI|EXEC|DECR|SREM|ZADD)\r\n", re.I)
 INCR = re.compile(rb"\*2\r\n\$4\r\nINCR\r\n\$\d+\r\njobai:scoring:[^\r]*:completed\r\n", re.I)
+# 완료 기록의 첫 쓰기. 처리됨 표시(:processed)를 직접 쓰거나 스크립트로 쓰는 명령이며, 실행 시작 스크립트는 뺀다
+RECORD = re.compile(rb"\*\d+\r\n\$\d+\r\n(?:SADD|EVALSHA|EVAL)\r\n(?:(?!\r\n\*\d+\r\n\$).)*?jobai:scoring:[^:\r]+:processed\r\n", re.I | re.S)
 def pump(src, dst, inspect):
     try:
         while True:
@@ -99,6 +101,15 @@ def pump(src, dst, inspect):
                         R["frozen"] = True
                         if m.start(): dst.sendall(d[:m.start()])
                         R["fired"] = time.time()      # 이 INCR 과 뒤의 명령은 전달하지 않는다
+                        return
+            if inspect and R["rec_arm"] and not R["fired"]:
+                for m in RECORD.finditer(d):
+                    if b":targets:next" in m.group(0): continue
+                    with lock: R["rec"] += 1; hit = R["rec"] == R["rec_arm"]
+                    if hit:
+                        R["frozen"] = True
+                        if m.start(): dst.sendall(d[:m.start()])
+                        R["fired"] = time.time()
                         return
             dst.sendall(d)
     except OSError: pass
@@ -133,8 +144,9 @@ class Ctl(Quiet):
             j = json.loads(data)
             if "mode" in j: set_mode(j.pop("mode"))
             if "redis_arm" in j: R["arm"] = j.pop("redis_arm")
+            if "record_arm" in j: R["rec_arm"] = j.pop("record_arm")
             if j.pop("redis_release", None):
-                old, R["conns"] = R["conns"], set(); R["arm"] = 0
+                old, R["conns"] = R["conns"], set(); R["arm"] = R["rec_arm"] = 0
                 for s in old:
                     try: s.close()
                     except OSError: pass

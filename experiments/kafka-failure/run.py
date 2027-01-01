@@ -13,6 +13,7 @@ SPECS = ",".join(p.stem for p in (HERE.parents[1] / "src/main/resources/specs").
 # N: 공고 수, public: 공기업 공고 수
 EXPS = {"E0": dict(n=600), "E1": dict(n=600), "E2a": dict(n=600), "E2b": dict(n=60), "E3": dict(n=600), "E4": dict(n=600),
         "P1": dict(n=60), "P2": dict(n=5), "P3": dict(n=12), "P4": dict(n=120, public=5)}
+NEAR = {"P1n": dict(n=60)}            # v3: P1 의 지점이 사라졌을 때 재는 가장 가까운 지점. 기본 목록에는 없다
 SMOKE = {"SMOKE": dict(n=12, public=1)}   # 환경 확인용. 실험 아님
 LIMIT = 300          # 장애를 푼 뒤 기다리는 시간(초). 수정 전후가 같다
 RERUNS = 2           # 실험별 재실행 한도
@@ -191,7 +192,7 @@ def evidence(exp, n, st, ev):
     """장애가 실제로 일어났는지. 점수, 알림, 완료 판정 결과는 쓰지 않는다. (일어남, 근거)"""
     calls = st.http("/ctl/calls")[1]; f, r = ev.get("fault"), ev.get("restore")
     if exp in ("E0", "SMOKE"): return True, "장애 없음"
-    if exp in ("E1", "P1", "P4", "E2a", "E2b"):
+    if exp in ("E1", "P1", "P1n", "P4", "E2a", "E2b"):
         x = ev["stopped"]; down = st.state("kafka" if exp[:2] == "E2" else "app")["started"] - x["finished"]; need = {"E1": 30, "E2a": 60, "E2b": 90}.get(exp, 3)
         if x["exit"] != 137 or down < need - 1.5: return False, f"종료 코드 {x['exit']}, 중단 {down:.0f}초"
         why = f"강제 종료(137), 중단 {down:.0f}초"
@@ -199,6 +200,7 @@ def evidence(exp, n, st, ev):
             # 앱이 만든 첫 이벤트가 Kafka 가 죽은 동안에는 저장될 수 없었는지: 종료 시점에 0건이었음을 쓴다
             return ev["before_kill"] == 0 and f <= ev["trigger"], why + f", 종료 전 발행 {ev['before_kill']}건, 시작 요청은 종료 뒤"
         if exp == "P1": a = ev["at_kill"]; why += f", 종료 시점 기록 {a['processed']}건 중 완료 수 반영 {a['completed']}건"
+        if exp == "P1n": a = ev["at_kill"]; p = int(a.get("processed") or 0); return a["rows"] > p, why + f", 종료 시점 점수 {a['rows']}건 중 완료 기록이 시작된 것 {p}건"
         if exp == "P4": a = ev["redelivery"]; cur, end = st.topic_lag("jobai-pipeline-group", EMB) or (None, None); why += f", 이벤트 {end}건, 종료 시점 커밋 {a[0]} → 마지막 커밋 {cur}"; return a == [0, 1] and (cur, end) == (1, 1), why
         return True, why
     if exp == "E3":
@@ -214,7 +216,7 @@ def evidence(exp, n, st, ev):
 
 
 def run(exp, label, kind, rep, i, build, tag=""):
-    cfg = {**EXPS, **SMOKE}[exp]; n = cfg["n"]; st = Stack(i, label); ev = {}
+    cfg = {**EXPS, **NEAR, **SMOKE}[exp]; n = cfg["n"]; st = Stack(i, label); ev = {}
     res = dict(exp=exp, label=label, kind=kind, rep=rep, stack=i, n=n, build=build, events=ev)
     wall = time.time(); name = f"{kind}-{label}-{exp}-{rep}{tag}"
     now = lambda: st.stats()["now"]
@@ -252,6 +254,9 @@ def run(exp, label, kind, rep, i, build, tag=""):
             if int(a.get("processed") or 0) <= int(a.get("completed") or 0):
                 raise (NoPoint if label != "before" else Invalid)("종료 시점에 반만 남은 완료 기록이 없음")
             time.sleep(3); st.set(redis_release=True); start_app()
+        elif exp == "P1n":
+            st.set(record_arm=int(n * .3)); go(); until(lambda: st.stats()["redis_fired"], 90, "지정 지점에 도달하지 못함")
+            kill("app"); ev["at_kill"] = {**st.counters(), **st.rows()}; time.sleep(3); st.set(redis_release=True); start_app()
         elif exp == "P2":
             st.kafka(f"kafka-configs --alter --entity-type topics --entity-name {TOPIC} --add-config max.message.bytes=20000"); time.sleep(3)
             ev["limit"] = "max.message.bytes=20000" in st.kafka(f"kafka-configs --describe --entity-type topics --entity-name {TOPIC}"); go()
