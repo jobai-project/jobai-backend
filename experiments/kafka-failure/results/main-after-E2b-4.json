@@ -1,0 +1,63 @@
+{
+ "exp": "E2b",
+ "label": "after",
+ "kind": "main",
+ "rep": 4,
+ "stack": 3,
+ "n": 60,
+ "build": {
+  "image": "sha256:e7a73d1d16142afc4f1981bc3607d9bcc840d50c6ea665397ab90b774111b716",
+  "commit": "8da08813970d1aa89adcb98ed3904a7452ad34e0",
+  "jar_sha256": "8aa114d8b50c23a79f5f00e911278513b6d2fcbb67106c7df72cc1fed48e6b4d",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 57.4,
+  "before_kill": 0,
+  "fault": 1798796767.156242,
+  "stopped": {
+   "exit": 137,
+   "started": 1798796701.0,
+   "finished": 1798796766.0
+  },
+  "trigger": 1798796767.342584,
+  "restore": 1798796857.4738352
+ },
+ "rows": 60,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "60",
+ "counters": {},
+ "ai": {
+  "now": 1798796874.2163973,
+  "calls": 60,
+  "inflight": 0,
+  "ok_distinct": 60,
+  "ok_total": 60,
+  "dup_ok": 0,
+  "seen": 60,
+  "public": 0,
+  "first": 1798796829.0048141,
+  "last_ok": 1798796862.257897,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {}
+ },
+ "rows_at_result": null,
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "합격 상태",
+ "pass": true,
+ "last_save_s": 4.8,
+ "result_s": null,
+ "evidence": "강제 종료(137), 중단 91초, 종료 전 발행 0건, 시작 요청은 종료 뒤",
+ "wall_s": 188.6,
+ "file": "main-after-E2b-4"
+}

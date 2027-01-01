@@ -1,0 +1,73 @@
+{
+ "exp": "E3",
+ "label": "before",
+ "kind": "main",
+ "rep": 3,
+ "stack": 3,
+ "n": 600,
+ "build": {
+  "image": "sha256:49b69abddba24ec6af416a0780d17fb08338c0707dd8d3c5d75556a29dd7bc13",
+  "commit": "73de8fcfa76bedda86faeb957371bc6ee4f9fb33",
+  "jar_sha256": "1390ff1e336bc641bb090ea0b1abfa7b7f2cdc41d9ae79a3c1d1c42210ba0ddb",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 68.4,
+  "trigger": 1798794968.7175815,
+  "progress": 0.3,
+  "fault": 1798794989.817572,
+  "ai_port": "refused",
+  "restore": 1798795049.8354106
+ },
+ "rows": 495,
+ "missing": 105,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "495",
+ "counters": {
+  "runs": 1,
+  "total": "600",
+  "completed": "600",
+  "failed": "113",
+  "result": "Kafka 스코어링 전체 완료: 600건 처리, 실패 113건 (총 소요: 122080ms)",
+  "processed": "600",
+  "result_at": 1798795092.897989
+ },
+ "ai": {
+  "now": 1798795349.6683934,
+  "calls": 501,
+  "inflight": 0,
+  "ok_distinct": 495,
+  "ok_total": 495,
+  "dup_ok": 0,
+  "seen": 501,
+  "public": 0,
+  "first": 1798794972.1128516,
+  "last_ok": 1798795092.8749795,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {
+   "SET": 3,
+   "SADD": 954,
+   "INCR": 713
+  }
+ },
+ "rows_at_result": 495,
+ "dlt": {
+  "jobai.scoring.request.DLT": 105
+ },
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "5분 안에 복구 못 함",
+ "pass": false,
+ "last_save_s": "복구 못 함",
+ "result_s": "복구 못 함",
+ "evidence": "앱에서 AI 접속 refused, 중단 중 성공 응답 0건",
+ "wall_s": 464.9,
+ "file": "main-before-E3-3"
+}

@@ -1,0 +1,89 @@
+{
+ "exp": "P1n",
+ "label": "after",
+ "kind": "main",
+ "rep": 3,
+ "stack": 1,
+ "n": 60,
+ "build": {
+  "image": "sha256:e7a73d1d16142afc4f1981bc3607d9bcc840d50c6ea665397ab90b774111b716",
+  "commit": "8da08813970d1aa89adcb98ed3904a7452ad34e0",
+  "jar_sha256": "8aa114d8b50c23a79f5f00e911278513b6d2fcbb67106c7df72cc1fed48e6b4d",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 73.9,
+  "trigger": 1798796159.6201475,
+  "fault": 1798796164.6089919,
+  "stopped": {
+   "exit": 137,
+   "started": 1798796099.0,
+   "finished": 1798796164.0
+  },
+  "at_kill": {
+   "runs": 1,
+   "total": "60",
+   "completed": "11",
+   "failed": "",
+   "result": "",
+   "processed": "11",
+   "rows": 12,
+   "distinct": 12,
+   "last": 1798796163.956683,
+   "notif": 0,
+   "items": ""
+  },
+  "restore": 1798796169.6165707,
+  "app_ready": 1798796214.0565565
+ },
+ "rows": 60,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "60",
+ "counters": {
+  "runs": 1,
+  "total": "60",
+  "completed": "60",
+  "failed": "",
+  "result": "Kafka 스코어링 전체 완료: 60건 처리, 실패 0건 (총 소요: 61744ms)",
+  "processed": "60",
+  "result_at": 1798796223.846815
+ },
+ "ai": {
+  "now": 1798796237.3380635,
+  "calls": 65,
+  "inflight": 0,
+  "ok_distinct": 60,
+  "ok_total": 65,
+  "dup_ok": 5,
+  "seen": 60,
+  "public": 0,
+  "first": 1798796162.662071,
+  "last_ok": 1798796223.1450663,
+  "mode": "normal",
+  "redis_fired": 1798796163.9649837,
+  "incr": 0,
+  "redis_writes": {
+   "SADD": 1,
+   "EVALSHA": 62,
+   "EVAL": 7,
+   "SET": 2
+  }
+ },
+ "rows_at_result": 60,
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "합격 상태",
+ "pass": true,
+ "last_save_s": 53.5,
+ "result_s": 54.2,
+ "evidence": "강제 종료(137), 중단 5초, 종료 시점 점수 12건 중 완료 기록이 시작된 것 11건",
+ "wall_s": 176.4,
+ "file": "main-after-P1n-3"
+}
