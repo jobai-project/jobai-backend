@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Kafka 스코어링 실행(pipelineRunId)의 완료 건수를 Redis에 기록하고, 전부 끝나면 배치 알림을 1회 발송한다.
@@ -62,6 +64,9 @@ public class ScoringCompletionTracker {
     private final StringRedisTemplate stringRedisTemplate;
     private final BatchNotificationHelper batchNotificationHelper;
 
+    /** 이 앱에서 완료 처리 중인 실행. 알림이 길어져 같은 메시지가 다른 Consumer로 넘어와도 겹치지 않게 한다. */
+    private final Set<String> completing = ConcurrentHashMap.newKeySet();
+
     /**
      * 실행을 시작한다. 반드시 이벤트 발행 전에 호출한다. 같은 pipelineRunId로 다시 호출하면 처음부터 다시 센다.
      * 이전 발행분이 아직 처리 중이어도 안전하다. 대상이면 이번에 새로 발행한 메시지가 기록을 다시 남기고,
@@ -95,7 +100,12 @@ public class ScoringCompletionTracker {
                         prefix + ":targets"),
                 eventId, String.valueOf(success), String.valueOf(TTL.toSeconds()));
         if (Long.valueOf(1).equals(finished)) {
-            complete(pipelineRunId, prefix, eventId);
+            if (!completing.add(pipelineRunId)) return;
+            try {
+                complete(pipelineRunId, prefix, eventId);
+            } finally {
+                completing.remove(pipelineRunId);
+            }
         }
     }
 

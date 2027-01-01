@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -58,7 +59,7 @@ class ScoringCompletionTrackerTest {
         tracker = new ScoringCompletionTracker(redis, notifications);
     }
 
-    @Test
+    @RepeatedTest(20)
     @DisplayName("여러 스레드가 같은 이벤트를 중복 기록해도 완료 판정과 알림은 한 번뿐이다")
     void 동시기록_알림한번() {
         startRun(300);
