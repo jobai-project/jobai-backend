@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserServ
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,11 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
 
         // 구글이 반환한 유저 정보 속성들
         Map<String, Object> attributes = oAuth2User.getAttributes();
+
+        // 회원과 관리자를 이메일로 구분하므로, 구글이 본인 것으로 확인한 이메일만 받는다
+        if (!"true".equals(String.valueOf(attributes.get("email_verified")))) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("email_not_verified"), "확인되지 않은 이메일입니다.");
+        }
 
         String email = (String) attributes.get("email");
         String name = (String) attributes.get("name");
