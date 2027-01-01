@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -65,6 +66,22 @@ class AdminApiAccessTest {
         expect(method, path, "second@example.com", 200);
     }
 
+    @ParameterizedTest(name = "{0} → {1}")
+    @DisplayName("관리자라도 허용하지 않은 사이트에서 온 요청은 거절한다")
+    @CsvSource({
+            "https://app.jobai.site,             200",
+            "https://other.example.com,          403",
+            "https://app.jobai.site.example.com, 403",
+            "null,                               403"})
+    void rejectsOtherSites(String origin, int status) throws Exception {
+        loginAs("admin@example.com");
+
+        mockMvc.perform(request(HttpMethod.POST, "/api/v1/scheduler/collect")
+                        .header(HttpHeaders.ORIGIN, origin)
+                        .cookie(new Cookie(CookieProvider.ACCESS_TOKEN_COOKIE_NAME, "token")))
+                .andExpect(status().is(status));
+    }
+
     @ParameterizedTest
     @DisplayName("공개 API 는 그대로 열려 있다")
     @CsvSource("GET, /api/v1/home/latest-jobs")
@@ -73,11 +90,15 @@ class AdminApiAccessTest {
     }
 
     private void expect(String method, String path, String email, int status) throws Exception {
-        when(jwtProvider.validateToken("token")).thenReturn(true);
-        when(jwtProvider.getEmailFromToken("token")).thenReturn(email);
-        when(memberRepository.existsByEmail(any())).thenReturn(true);
+        loginAs(email);
         var call = request(HttpMethod.valueOf(method), path);
         if (email != null) call.cookie(new Cookie(CookieProvider.ACCESS_TOKEN_COOKIE_NAME, "token"));
         mockMvc.perform(call).andExpect(status().is(status));
+    }
+
+    private void loginAs(String email) {
+        when(jwtProvider.validateToken("token")).thenReturn(true);
+        when(jwtProvider.getEmailFromToken("token")).thenReturn(email);
+        when(memberRepository.existsByEmail(any())).thenReturn(true);
     }
 }
