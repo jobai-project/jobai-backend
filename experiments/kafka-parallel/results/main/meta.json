@@ -1,0 +1,8 @@
+{
+ "branch": "fix/kafka-failure-recovery",
+ "commit": "8da08813970d1aa89adcb98ed3904a7452ad34e0",
+ "jar_sha256": "e0dba4427e3a7e5b60911d0651714929e83e6da12e761573ea887c6210547f89",
+ "harness": "900bf211b3a363510fe7b445e73ad8e8b8eb5fea",
+ "harness_dirty": false,
+ "image": "sha256:b71f184ed5c8c70c9fb1dd06397459d5987a283504139f3de7c30c9afc5730bb"
+}

@@ -1,0 +1,24 @@
+{
+ "commit": "32a73935091826d0be9a7cb77d9283cc13d2f839",
+ "dry": false,
+ "rounds": 1,
+ "seed": 20270101,
+ "size": 20,
+ "paid_before": 0,
+ "ai_network_ms_before": {
+  "median": 6.8,
+  "p95": 21.6,
+  "max": 27.5
+ },
+ "started": "2027-01-01T21:08:04",
+ "queries": [
+  "Kafka 사용하는 백엔드"
+ ],
+ "paid_after": 1,
+ "ai_network_ms_after": {
+  "median": 7.1,
+  "p95": 10.1,
+  "max": 20.2
+ },
+ "ended": "2027-01-01T21:08:09"
+}
