@@ -1,5 +1,6 @@
 package com.jobai.backend.global.config;
 
+import com.jobai.backend.global.ai.exception.AiServerUnavailableException;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -22,6 +23,8 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.RecordInterceptor;
 import org.springframework.kafka.support.serializer.DeserializationException;
+import org.springframework.util.backoff.BackOff;
+import org.springframework.util.backoff.ExponentialBackOff;
 import org.springframework.util.backoff.FixedBackOff;
 
 import java.nio.charset.StandardCharsets;
@@ -154,6 +157,8 @@ public class KafkaConfig {
     /**
      * Kafka Consumer 공통 에러 핸들러.
      * 3회 재시도(1초 간격) 후 실패 시 DLT로 전송한다.
+     * AI 서버 일시 장애만 더 길게 재시도한다. 재시도 사이마다 poll을 다시 하므로
+     * 간격이 max.poll.interval.ms(기본 5분)보다 짧으면 Consumer가 그룹에서 빠지지 않는다.
      */
     @Bean
     public CommonErrorHandler kafkaErrorHandler(KafkaOperations<String, Object> kafkaOperations) {
@@ -167,11 +172,22 @@ public class KafkaConfig {
                 new FixedBackOff(1000L, 3L)
         );
 
+        errorHandler.setBackOffFunction((record, ex) ->
+                ex instanceof AiServerUnavailableException ? aiOutageBackOff() : null);
+
         errorHandler.addNotRetryableExceptions(
                 DeserializationException.class,
                 IllegalArgumentException.class
         );
 
         return errorHandler;
+    }
+
+    /** 1초에서 시작해 최대 10초 간격, 대기 시간 합계 10분까지. */
+    private static BackOff aiOutageBackOff() {
+        ExponentialBackOff backOff = new ExponentialBackOff(1000L, 2.0);
+        backOff.setMaxInterval(10_000L);
+        backOff.setMaxElapsedTime(600_000L);
+        return backOff;
     }
 }

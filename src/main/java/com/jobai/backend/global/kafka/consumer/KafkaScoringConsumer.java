@@ -14,6 +14,7 @@ import com.jobai.backend.domain.privatejobposting.repository.PrivateJobPostingRe
 import com.jobai.backend.global.ai.client.AiScoringClient;
 import com.jobai.backend.global.ai.dto.ScorePrivateRequest;
 import com.jobai.backend.global.ai.dto.ScorePrivateResponse;
+import com.jobai.backend.global.ai.exception.AiServerUnavailableException;
 import com.jobai.backend.global.kafka.event.ScoringRequestEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,7 +80,7 @@ public class KafkaScoringConsumer {
                     event.experienceYears()
             );
 
-            ScorePrivateResponse response = aiScoringClient.scorePrivate(request).block();
+            ScorePrivateResponse response = callAi(request);
             if (response == null) {
                 throw new IllegalStateException(
                         "AI 점수 응답 null: resumeId=" + event.resumeId() + ", postingId=" + event.postingId());
@@ -110,6 +111,15 @@ public class KafkaScoringConsumer {
             success = true;
         } finally {
             trackCompletion(event, success);
+        }
+    }
+
+    /** AI 일시 장애는 에러 핸들러가 길게 재시도하도록 전용 예외로 바꿔 던진다. */
+    private ScorePrivateResponse callAi(ScorePrivateRequest request) {
+        try {
+            return aiScoringClient.scorePrivate(request).block();
+        } catch (RuntimeException e) {
+            throw AiServerUnavailableException.wrapIfUnavailable(e);
         }
     }
 
