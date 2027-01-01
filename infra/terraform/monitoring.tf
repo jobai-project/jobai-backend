@@ -63,6 +63,13 @@ resource "aws_s3_object" "loki_config" {
   source_hash = filemd5("${path.module}/../loki/loki-config.yml")
 }
 
+resource "aws_s3_object" "tempo_config" {
+  bucket      = aws_s3_bucket.monitoring_config.id
+  key         = "tempo/tempo-config.yml"
+  content     = file("${path.module}/../tempo/tempo-config.yml")
+  source_hash = filemd5("${path.module}/../tempo/tempo-config.yml")
+}
+
 resource "aws_s3_object" "grafana_datasource" {
   bucket      = aws_s3_bucket.monitoring_config.id
   key         = "grafana/provisioning/datasources/datasource.yml"
@@ -156,6 +163,15 @@ resource "aws_security_group" "monitoring" {
     description = "Loki push from hosts inside the VPC"
     from_port   = 3100
     to_port     = 3100
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.jobai.cidr_block]
+  }
+
+  # 앱 호스트가 OTLP로 추적을 보낸다. Loki와 같은 이유로 VPC 내부로 제한한다.
+  ingress {
+    description = "OTLP traces from hosts inside the VPC"
+    from_port   = 4317
+    to_port     = 4318
     protocol    = "tcp"
     cidr_blocks = [aws_vpc.jobai.cidr_block]
   }
