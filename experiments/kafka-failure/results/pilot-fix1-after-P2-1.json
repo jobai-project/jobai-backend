@@ -1,0 +1,70 @@
+{
+ "exp": "P2",
+ "label": "after",
+ "kind": "pilot-fix1",
+ "rep": 1,
+ "stack": 2,
+ "n": 5,
+ "build": {
+  "image": "sha256:e7a73d1d16142afc4f1981bc3607d9bcc840d50c6ea665397ab90b774111b716",
+  "commit": "8da08813970d1aa89adcb98ed3904a7452ad34e0",
+  "jar_sha256": "8aa114d8b50c23a79f5f00e911278513b6d2fcbb67106c7df72cc1fed48e6b4d",
+  "plan": "kafka-failure-plan-v3-p1n",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 62.2,
+  "limit": true,
+  "trigger": 1798788276.2962806,
+  "attempted": true
+ },
+ "rows": 0,
+ "missing": 5,
+ "dup_rows": 0,
+ "notif": 0,
+ "notif_items": "",
+ "counters": {
+  "runs": 1,
+  "total": "5",
+  "completed": "5",
+  "failed": "5",
+  "result": "Kafka 스코어링 전체 완료: 5건 처리, 실패 5건 (총 소요: 634ms)",
+  "processed": "5",
+  "result_at": 1798788278.737228
+ },
+ "ai": {
+  "now": 1798788292.3875897,
+  "calls": 0,
+  "inflight": 0,
+  "ok_distinct": 0,
+  "ok_total": 0,
+  "dup_ok": 0,
+  "seen": 0,
+  "public": 0,
+  "first": null,
+  "last_ok": null,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {
+   "SADD": 1,
+   "EVALSHA": 6,
+   "EVAL": 2,
+   "SET": 2
+  }
+ },
+ "rows_at_result": 0,
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "합격 상태",
+ "pass": true,
+ "last_save_s": null,
+ "result_s": 2.4,
+ "evidence": "토픽 한도 적용 True, 발행 시도 True, 저장된 메시지 0건",
+ "wall_s": 129.0,
+ "file": "pilot-fix1-after-P2-1"
+}

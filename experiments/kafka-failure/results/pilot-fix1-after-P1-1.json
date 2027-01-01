@@ -1,0 +1,29 @@
+{
+ "exp": "P1",
+ "label": "after",
+ "kind": "pilot-fix1",
+ "rep": 1,
+ "stack": 1,
+ "n": 60,
+ "build": {
+  "image": "sha256:e7a73d1d16142afc4f1981bc3607d9bcc840d50c6ea665397ab90b774111b716",
+  "commit": "8da08813970d1aa89adcb98ed3904a7452ad34e0",
+  "jar_sha256": "8aa114d8b50c23a79f5f00e911278513b6d2fcbb67106c7df72cc1fed48e6b4d",
+  "plan": "kafka-failure-plan-v3-p1n",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 71.9,
+  "trigger": 1798788170.9311879
+ },
+ "redis_writes": {
+  "SADD": 1,
+  "EVALSHA": 61,
+  "EVAL": 7,
+  "SET": 2
+ },
+ "no_point": "완료 수를 따로 올리는 쓰기가 한 번도 없음",
+ "pass": null,
+ "wall_s": 170.1,
+ "file": "pilot-fix1-after-P1-1"
+}
