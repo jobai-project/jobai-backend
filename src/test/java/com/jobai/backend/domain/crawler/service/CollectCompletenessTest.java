@@ -63,4 +63,28 @@ class CollectCompletenessTest {
         assertThat(result.incompleteReason()).isEqualTo(expected);
         assertThat(result.records()).hasSize(next);
     }
+
+    /** 저장할 때 번호 앞뒤 공백을 지우므로, 공백만 다른 두 공고는 한 건이다. */
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = ';', nullValues = "-", value = {
+            "json;          ' A ';  FEWER_THAN_TOTAL",
+            "json;          'B';    -",
+            "embedded_json; ' A ';  FEWER_THAN_TOTAL",
+            "embedded_json; 'B';    -"})
+    void countsIdsAsStored(String type, String secondId, IncompleteReason expected) throws Exception {
+        String json = "{\"total\":2,\"list\":[{\"id\":\"A\"},{\"id\":\"" + secondId + "\"}]}";
+        boolean embedded = type.equals("embedded_json");
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer.bindTo(builder).build().expect(anything()).andRespond(embedded
+                ? withSuccess("<script id=\"__NEXT_DATA__\">" + json + "</script>", MediaType.TEXT_HTML)
+                : withSuccess(json, MediaType.APPLICATION_JSON));
+        var spec = new SpecLoader().loadFromString("""
+                source_type: %s
+                list: {url: "http://fake.test/jobs", response_path: list}
+                pagination: {type: none}
+                fields: {job_id: id}
+                """.formatted(type));
+
+        assertThat(new DeclarativeCrawler(builder, new ObjectMapper()).collectWithStatus(spec).incompleteReason()).isEqualTo(expected);
+    }
 }

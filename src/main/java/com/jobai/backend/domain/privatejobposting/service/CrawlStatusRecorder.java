@@ -51,9 +51,12 @@ public class CrawlStatusRecorder {
     }
 
     /**
+     * 수동 수집과 새벽 수집이 겹칠 때 먼저 읽은 상태로 나중 기록을 덮지 않도록 한 번에 하나씩 처리한다.
+     * 앱을 한 대만 띄우는 것을 전제로 한다.
+     *
      * @param reason 미완료 이유. 끝까지 받았으면 null
      */
-    public void record(String company, IncompleteReason reason, int collected) {
+    public synchronized void record(String company, IncompleteReason reason, int collected) {
         try {
             PrivateCrawlStatus status = repository.findById(company).orElseGet(() -> new PrivateCrawlStatus(company));
             LocalDate today = LocalDate.now(SEOUL);

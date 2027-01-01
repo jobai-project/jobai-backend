@@ -6,10 +6,14 @@ import com.jobai.backend.domain.privatejobposting.repository.PrivateCrawlStatusR
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -69,6 +73,47 @@ class CrawlStatusRecorderTest {
         recorder.restoreGauges();
 
         assertThat(days("a")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("같은 회사의 수집이 겹쳐도 먼저 읽은 미완료 기록이 완료 기록을 덮지 않는다")
+    void doesNotOverwriteWithStaleStatus() throws Exception {
+        // DB 처럼 읽을 때마다 새 객체를 준다
+        AtomicReference<PrivateCrawlStatus> stored = new AtomicReference<>(new PrivateCrawlStatus("a"));
+        CountDownLatch firstRead = new CountDownLatch(1);
+        CountDownLatch secondSaved = new CountDownLatch(1);
+        when(repository.findById("a")).thenAnswer(call -> {
+            PrivateCrawlStatus copy = copyOf(stored.get());
+            if (firstRead.getCount() > 0) {
+                firstRead.countDown();
+                secondSaved.await(500, TimeUnit.MILLISECONDS);   // 나중 수집이 끼어들 틈
+            }
+            return Optional.of(copy);
+        });
+        when(repository.save(any())).thenAnswer(call -> {
+            stored.set(call.getArgument(0));
+            if (stored.get().getLastCompleteDate() != null) secondSaved.countDown();
+            return call.getArgument(0);
+        });
+
+        Thread incomplete = new Thread(() -> recorder.record("a", IncompleteReason.EMPTY, 0));
+        incomplete.start();
+        assertThat(firstRead.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread complete = new Thread(() -> recorder.record("a", null, 10));
+        complete.start();
+        incomplete.join(5000);
+        complete.join(5000);
+
+        assertThat(stored.get().getIncompleteDays()).isZero();
+        assertThat(stored.get().getLastCompleteDate()).isNotNull();
+    }
+
+    private static PrivateCrawlStatus copyOf(PrivateCrawlStatus s) {
+        PrivateCrawlStatus copy = new PrivateCrawlStatus(s.getCompany());
+        for (String field : List.of("incompleteDays", "lastIncompleteDate", "lastCompleteDate", "lastReason")) {
+            ReflectionTestUtils.setField(copy, field, ReflectionTestUtils.getField(s, field));
+        }
+        return copy;
     }
 
     @Test

@@ -150,7 +150,7 @@ public class DeclarativeCrawler {
             if (eff != null) {
                 JobRecord rec = mapRecord(eff, spec);
                 out.add(rec);
-                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()) : raw);
+                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()).trim() : raw);   // 저장할 때와 같은 기준
             } else {
                 seen.add(raw);
             }
@@ -264,7 +264,7 @@ public class DeclarativeCrawler {
             if (eff != null) {
                 JobRecord rec = mapRecord(eff, spec);
                 out.add(rec);
-                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()) : raw);
+                seen.add(rec.getJobId() != null ? String.valueOf(rec.getJobId()).trim() : raw);   // 저장할 때와 같은 기준
             } else {
                 seen.add(raw);
             }

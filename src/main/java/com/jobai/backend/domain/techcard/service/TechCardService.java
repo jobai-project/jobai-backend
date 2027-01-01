@@ -85,7 +85,7 @@ public class TechCardService {
 
     /**
      * 오늘 수집된 신규 공고를 집계하여 카드를 생성한다 (매칭 점수 제외, 캐시 대상).
-     * <p>민간 공고와 공공 공고를 모두 포함하며, 비대상/미분류 카테고리를 제외한다.</p>
+     * <p>민간 공고와 공공 공고를 모두 포함하며, 비대상/미분류 카테고리와 아직 분류하지 못한 공고(NULL)를 제외한다.</p>
      */
     @Cacheable(cacheNames = CacheNames.NEW_JOBS_CARD, key = "'base'")
     public CardItem generateNewJobsCardBase() {
@@ -97,7 +97,7 @@ public class TechCardService {
                     FROM private_job_postings
                     WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Seoul')::date
                       AND created_at < (NOW() AT TIME ZONE 'Asia/Seoul')::date + INTERVAL '1 day'
-                      AND (job_category IS NULL OR job_category NOT IN ('비대상', '미분류'))
+                      AND job_category NOT IN ('비대상', '미분류')
                       AND company NOT IN (:disabledCompanies)
                     UNION ALL
                     SELECT jp.id, 'PUBLIC' AS source, jp.company_name, jp.title, jp.created_at,
