@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,7 +19,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Component
@@ -27,6 +29,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
     private final MemberRepository memberRepository;
+
+    /** 관리자 이메일(쉼표로 구분). 비어 있으면 관리자가 없다. */
+    @Value("${app.auth.admin-emails:}")
+    private Set<String> adminEmails = Set.of();
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -45,8 +51,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             // 인증 객체를 생성할 때 principal 자리에 객체가 아닌 email (String 문자열)을 넣음
+            SimpleGrantedAuthority user = new SimpleGrantedAuthority("ROLE_USER");
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    email, null, Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
+                    email, null, adminEmails.contains(email)
+                    ? List.of(user, new SimpleGrantedAuthority("ROLE_ADMIN"))
+                    : List.of(user)
             );
 
             SecurityContextHolder.getContext().setAuthentication(authentication);

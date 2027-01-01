@@ -7,7 +7,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -37,6 +42,27 @@ class JwtAuthenticationFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal())
                 .isEqualTo("member@example.com");
         verify(memberRepository).existsByEmail("member@example.com");
+    }
+
+    @Test
+    void grantsAdminRoleOnlyToConfiguredEmails() throws Exception {
+        when(jwtProvider.validateToken("valid-token")).thenReturn(true);
+        when(jwtProvider.getEmailFromToken("valid-token")).thenReturn("member@example.com");
+        when(memberRepository.existsByEmail("member@example.com")).thenReturn(true);
+
+        assertThat(authorities()).containsExactly("ROLE_USER");   // 설정하지 않으면 관리자가 없다
+
+        ReflectionTestUtils.setField(filter, "adminEmails", Set.of("other@example.com"));
+        assertThat(authorities()).containsExactly("ROLE_USER");
+
+        ReflectionTestUtils.setField(filter, "adminEmails", Set.of("member@example.com"));
+        assertThat(authorities()).containsExactly("ROLE_USER", "ROLE_ADMIN");
+    }
+
+    private List<String> authorities() throws Exception {
+        filter.doFilter(requestWithAccessToken(), new MockHttpServletResponse(), new MockFilterChain());
+        return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).toList();
     }
 
     @Test

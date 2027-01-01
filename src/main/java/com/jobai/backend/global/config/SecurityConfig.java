@@ -72,18 +72,18 @@ public class SecurityConfig {
                 // 4. URL별 권한 제어 설정
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/me").authenticated()
+                        // 운영용 API. 관리자는 app.auth.admin-emails 로 정한다
+                        .requestMatchers("/api/v1/admin/**", "/api/v1/scheduler/**").hasRole("ADMIN")
                         // 무조건 허용할 경로들
                         .requestMatchers(
                                 "/swagger-ui/**",      // Swagger HTML 및 내부 리소스 폴더
                                 "/v3/api-docs/**",     // SpringDoc이 생성하는 Open-API JSON 규격 주소
                                 "/swagger-ui.html",     // 리다이렉트용 기본 주소
-                                "/api/v1/admin/**",  // 의도된 임시 허용. TODO 테스트를 위해 임시 추가. 추후 조정필요
                                 "/login/oauth2/**", // OAuth2 인증 엔드포인트 허용
                                 "/api/v1/auth/login/**", // 로그인 URL 조회는 인증 없이 접근 가능
                                 "/api/v1/home/latest-jobs", // 비로그인 사용자용 최신순 공고 공개 API
                                 "/api/v1/home/scrap-rankings", // 실시간 스크랩 순위 공개 API
                                 "/api/v1/home/tech-cards",  // IT 인사이트 카드 공개 API
-                                "/api/v1/scheduler/**",    // 스케줄러 API
                                 "/api/v1/private-jobs/**",  // private-jobs API
                                 "/api/search/**",           // 검색 API
                                 "/ws/**"                    // WebSocket/SockJS handshake and fallback transports
@@ -96,6 +96,8 @@ public class SecurityConfig {
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                                 PathPatternRequestMatcher.withDefaults().matcher("/api/**")
                         )
+                        // 기본 처리기는 /error 로 다시 보내는데, 거기서는 인증이 풀려 403 이 로그인 이동으로 바뀐다
+                        .accessDeniedHandler((request, response, e) -> response.setStatus(HttpStatus.FORBIDDEN.value()))
                 )
 
                 // CORS 설정 연결
