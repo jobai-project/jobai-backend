@@ -45,6 +45,11 @@ public class KafkaPipelineOrchestrator {
             }
     )
     public void onCollectionComplete(PipelineStageCompleteEvent event) {
+        if (!pipelineProducer.claimRun(event.pipelineRunId(), KafkaPipelineProducer.RunOwner.ORCHESTRATOR)) {
+            log.warn("[파이프라인] 순차 경로가 이미 처리 중인 실행 — 늦게 도착한 이벤트 무시: pipelineRunId={}",
+                    event.pipelineRunId());
+            return;
+        }
         log.info("[파이프라인] 수집 완료 수신 → 분류 시작: pipelineRunId={}", event.pipelineRunId());
 
         int classified = 0;

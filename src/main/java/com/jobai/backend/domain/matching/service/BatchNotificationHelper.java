@@ -89,6 +89,12 @@ public class BatchNotificationHelper {
      * kafka.notification.enabled=true이면 Kafka로 발행, 아니면 직접 발송.
      */
     public void sendIfNeeded(Member member, List<ScoredPosting> aboveThreshold, String notificationType) {
+        sendIfNeeded(member, aboveThreshold, notificationType, true);
+    }
+
+    /** allowKafka=false이면 설정과 관계없이 직접 발송한다 (Kafka 장애로 순차 경로를 탈 때). */
+    public void sendIfNeeded(Member member, List<ScoredPosting> aboveThreshold, String notificationType,
+                             boolean allowKafka) {
         if (aboveThreshold.isEmpty()) return;
 
         try {
@@ -115,7 +121,7 @@ public class BatchNotificationHelper {
                     RealtimeNotificationPayload.of("MATCH", notificationType, message, linkUrl);
 
             KafkaNotificationProducer producer = kafkaNotificationProducer.getIfAvailable();
-            if (kafkaNotificationEnabled && producer != null) {
+            if (allowKafka && kafkaNotificationEnabled && producer != null) {
                 producer.send(new NotificationDispatchEvent(
                         member.getEmail(),
                         payload.type(),

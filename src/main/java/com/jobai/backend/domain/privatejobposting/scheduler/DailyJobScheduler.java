@@ -118,6 +118,9 @@ public class DailyJobScheduler {
             log.error("[DailyPipeline] Step 2/7 — 공기업 공고 수집 실패: {}", e.getMessage(), e);
         }
 
+        // 첫 이벤트를 발행하지 못하면 이후 단계를 순차 경로로 처리한다
+        boolean sequentialFallback = false;
+
         // Kafka 파이프라인 모드: 수집 완료 후 나머지를 Orchestrator에게 위임
         KafkaPipelineProducer pipelineProducer = kafkaPipelineProducer.getIfAvailable();
         if (kafkaPipelineEnabled && pipelineProducer != null) {
@@ -134,17 +137,22 @@ public class DailyJobScheduler {
                 )).get(30, java.util.concurrent.TimeUnit.SECONDS);
             } catch (Exception e) {
                 log.error("[DailyPipeline] 수집 완료 이벤트 발행 실패: {}", e.getMessage(), e);
+                sequentialFallback = pipelineProducer.claimRun(
+                        pipelineRunId, KafkaPipelineProducer.RunOwner.SEQUENTIAL);
             }
 
-            // 캐시 무효화는 Kafka Orchestrator 최종 단계(onEmbeddingComplete)에서 수행
+            if (!sequentialFallback) {
+                // 캐시 무효화는 Kafka Orchestrator 최종 단계(onEmbeddingComplete)에서 수행
 
-            long elapsed = System.currentTimeMillis() - start;
-            log.info("[DailyPipeline] ===== 수집 완료, 나머지는 Kafka Orchestrator가 처리 ({}ms) =====", elapsed);
-            return String.format("Kafka 파이프라인: 수집 사기업 %d건, 공기업 %d건 | 소요: %dms",
-                    privateCollected, publicCollected, elapsed);
+                long elapsed = System.currentTimeMillis() - start;
+                log.info("[DailyPipeline] ===== 수집 완료, 나머지는 Kafka Orchestrator가 처리 ({}ms) =====", elapsed);
+                return String.format("Kafka 파이프라인: 수집 사기업 %d건, 공기업 %d건 | 소요: %dms",
+                        privateCollected, publicCollected, elapsed);
+            }
+            log.warn("[DailyPipeline] Kafka 발행 실패 — 나머지 단계를 순차 경로로 처리: pipelineRunId={}", pipelineRunId);
         }
 
-        // ── 기존 동기 경로 (kafka.pipeline.enabled=false) ──
+        // ── 기존 동기 경로 (kafka.pipeline.enabled=false 또는 첫 이벤트 발행 실패) ──
 
         // Step 3: 직무/고용형태/경력 분류
         try {
@@ -185,7 +193,7 @@ public class DailyJobScheduler {
 
         // Step 7: 매칭 점수 산출
         ScoringDispatcher dispatcher = scoringDispatcher.getIfAvailable();
-        if (kafkaScoringEnabled && dispatcher != null) {
+        if (kafkaScoringEnabled && dispatcher != null && !sequentialFallback) {
             // Kafka 경로: 사기업은 이벤트 발행 → Consumer가 병렬 처리
             try {
                 log.info("[DailyPipeline] Step 7/7 — Kafka 사기업 스코어링 이벤트 발행 시작");
@@ -237,8 +245,9 @@ public class DailyJobScheduler {
                 log.error("[DailyPipeline] Step 7/7 — 공기업 매칭 점수 산출 실패: {}", e.getMessage(), e);
             }
 
+            boolean allowKafka = !sequentialFallback;
             combinedNotifications.forEach((email, data) ->
-                    batchNotificationHelper.sendIfNeeded(data.member(), data.postings(), "새 추천 공고"));
+                    batchNotificationHelper.sendIfNeeded(data.member(), data.postings(), "새 추천 공고", allowKafka));
         }
 
         eventPublisher.publishEvent(new PipelineCacheEvictionEvent(this));

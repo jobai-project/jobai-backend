@@ -116,6 +116,19 @@ class BatchNotificationHelperTest {
     }
 
     @Test
+    @DisplayName("allowKafka=false → Kafka가 켜져 있어도 직접 발송")
+    void sendIfNeeded_kafka사용안함_직접발송() {
+        BatchNotificationHelper helper = createHelper(true, kafkaNotificationProducer);
+        Member member = createMockMember();
+        when(notificationMatchBatchService.create(any(), any(), anyList())).thenReturn(1L);
+
+        helper.sendIfNeeded(member, List.of(createScoredPosting(85)), "새 추천 공고", false);
+
+        verify(notificationDispatchService).notifyUser(eq("test@test.com"), any(RealtimeNotificationPayload.class));
+        verify(kafkaNotificationProducer, never()).send(any());
+    }
+
+    @Test
     @DisplayName("빈 리스트 전달 시 아무것도 호출하지 않는다")
     void sendIfNeeded_빈리스트_호출없음() {
         BatchNotificationHelper helper = createHelper(false, null);

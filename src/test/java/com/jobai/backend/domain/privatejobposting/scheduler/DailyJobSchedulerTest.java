@@ -6,17 +6,25 @@ import com.jobai.backend.domain.matching.service.BatchNotificationHelper;
 import com.jobai.backend.domain.matching.service.PrivateMatchBatchService;
 import com.jobai.backend.domain.matching.service.PublicMatchBatchService;
 import com.jobai.backend.domain.matching.service.ScoringDispatcher;
+import com.jobai.backend.domain.member.entity.Member;
 import com.jobai.backend.domain.publicInstitution.service.JobDataSyncService;
 import com.jobai.backend.domain.search.service.EmbeddingBatchService;
 import com.jobai.backend.global.kafka.producer.KafkaPipelineProducer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.kafka.KafkaException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class
@@ -214,6 +222,68 @@ DailyJobSchedulerTest {
         verify(privateMatchBatchService, never()).scoreNewAndUpdatedPostings();
         // 공기업은 동기 fallback으로 호출됨
         verify(publicMatchBatchService).scoreNewAndUpdatedPostings();
+    }
+
+    @Test
+    @DisplayName("첫 이벤트 발행이 실패하면 나머지 단계를 Kafka 없이 순차로 처리한다")
+    void runDailyPipeline_첫이벤트발행실패_순차처리() {
+        Member member = Mockito.mock(Member.class);
+        List<BatchNotificationHelper.ScoredPosting> postings = List.of(Mockito.mock(BatchNotificationHelper.ScoredPosting.class));
+        when(privateMatchBatchService.scoreNewAndUpdatedPostings()).thenReturn(
+                new BatchNotificationHelper.BatchScoringResult("",
+                        Map.of("a", new BatchNotificationHelper.MemberNotifications(member, postings))));
+        KafkaPipelineProducer producer = Mockito.mock(KafkaPipelineProducer.class);
+        when(producer.sendStageComplete(any())).thenThrow(new KafkaException("Send failed"));
+        when(producer.claimRun(any(), eq(KafkaPipelineProducer.RunOwner.SEQUENTIAL))).thenReturn(true);
+        ScoringDispatcher dispatcher = Mockito.mock(ScoringDispatcher.class);
+
+        kafkaPipelineScheduler(producer, dispatcher).runDailyPipeline();
+
+        verify(privateJobPostingService).classifyUnclassified(100);
+        verify(embeddingBatchService).generateAllMissingEmbeddings();
+        verify(privateMatchBatchService).scoreNewAndUpdatedPostings();
+        verify(publicMatchBatchService).scoreNewAndUpdatedPostings();
+        verify(batchNotificationHelper, times(1)).sendIfNeeded(member, postings, "새 추천 공고", false);
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    @DisplayName("발행이 실패로 보였지만 이벤트가 이미 처리 중이면 순차 경로를 시작하지 않는다")
+    void runDailyPipeline_이벤트가이미처리중_순차처리안함() {
+        KafkaPipelineProducer producer = Mockito.mock(KafkaPipelineProducer.class);
+        when(producer.sendStageComplete(any()))
+                .thenReturn(CompletableFuture.failedFuture(new KafkaException("timeout")));
+        when(producer.claimRun(any(), any())).thenReturn(false);
+
+        kafkaPipelineScheduler(producer, Mockito.mock(ScoringDispatcher.class)).runDailyPipeline();
+
+        verifyNoInteractions(privateJobPostingService, embeddingBatchService,
+                privateMatchBatchService, publicMatchBatchService, batchNotificationHelper);
+    }
+
+    @Test
+    @DisplayName("첫 이벤트 발행이 성공하면 나머지 단계는 Orchestrator에 맡긴다")
+    void runDailyPipeline_첫이벤트발행성공_위임() {
+        KafkaPipelineProducer producer = Mockito.mock(KafkaPipelineProducer.class);
+        when(producer.sendStageComplete(any())).thenReturn(CompletableFuture.completedFuture(null));
+
+        kafkaPipelineScheduler(producer, Mockito.mock(ScoringDispatcher.class)).runDailyPipeline();
+
+        verify(producer, never()).claimRun(any(), any());
+        verifyNoInteractions(privateJobPostingService, embeddingBatchService, privateMatchBatchService);
+    }
+
+    @SuppressWarnings("unchecked")
+    private DailyJobScheduler kafkaPipelineScheduler(KafkaPipelineProducer producer, ScoringDispatcher dispatcher) {
+        Mockito.clearInvocations(privateMatchBatchService, publicMatchBatchService);
+        ObjectProvider<ScoringDispatcher> dispatcherProvider = Mockito.mock(ObjectProvider.class);
+        when(dispatcherProvider.getIfAvailable()).thenReturn(dispatcher);
+        ObjectProvider<KafkaPipelineProducer> producerProvider = Mockito.mock(ObjectProvider.class);
+        when(producerProvider.getIfAvailable()).thenReturn(producer);
+        return new DailyJobScheduler(
+                privateJobBatchCollectService, privateJobPostingService, jobDataSyncService, embeddingBatchService,
+                privateMatchBatchService, publicMatchBatchService, batchNotificationHelper,
+                dispatcherProvider, producerProvider, Mockito.mock(ApplicationEventPublisher.class), true, true);
     }
 
     @Test
