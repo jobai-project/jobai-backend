@@ -1,0 +1,57 @@
+{
+ "exp": "P2",
+ "label": "before",
+ "kind": "pilot",
+ "rep": 1,
+ "stack": 2,
+ "n": 5,
+ "events": {
+  "setup_s": 48.5,
+  "trigger": 1798785809.8434558
+ },
+ "end": "정지(더 진행 없음)",
+ "rows": 0,
+ "missing": 5,
+ "dup_rows": 0,
+ "notif": 0,
+ "notif_items": "",
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "counters": {
+  "runs": 1,
+  "total": "5",
+  "completed": "5",
+  "failed": "5",
+  "result": "",
+  "processed": "5"
+ },
+ "ai": {
+  "now": 1798785879.2788656,
+  "calls": 0,
+  "inflight": 0,
+  "ok_distinct": 0,
+  "ok_total": 0,
+  "dup_ok": 0,
+  "seen": 0,
+  "public": 0,
+  "first": null,
+  "last_ok": null,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0
+ },
+ "status": {
+  "scoring-kafka": {
+   "status": "COMPLETED",
+   "result": "Kafka 스코어링 전체 완료: 5건 처리 (총 소요: 76806ms)"
+  }
+ },
+ "last_save_s": null,
+ "result_s": null,
+ "pass": false,
+ "wall_s": 139.6
+}

@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 lock = threading.Lock()
 S = {"mode": "normal", "delay": 0.5, "slow": 15.0, "public_delay": 4.0,
      "fail_last_of": 0, "calls": [], "inflight": 0, "ok_pairs": {}, "seen": set(), "public": 0}
-R = {"arm": 0, "count": 0, "fired": None, "frozen": False, "conns": set()}
+R = {"arm": 0, "count": 0, "fired": None, "frozen": False, "conns": set(), "writes": {}}
 
 
 class Quiet(BaseHTTPRequestHandler):
@@ -81,6 +81,7 @@ def set_mode(m):
     elif old == "down": ai_up()
 
 
+WRITE = re.compile(rb"\r\n(SADD|INCR|INCRBY|HINCRBY|HSET|SET|EVAL|EVALSHA|MULTI|EXEC|DECR|SREM|ZADD)\r\n", re.I)
 INCR = re.compile(rb"\*2\r\n\$4\r\nINCR\r\n\$\d+\r\njobai:scoring:[^\r]*:completed\r\n", re.I)
 def pump(src, dst, inspect):
     try:
@@ -88,6 +89,9 @@ def pump(src, dst, inspect):
             d = src.recv(65536)
             if not d: break
             while R["frozen"]: time.sleep(.01)
+            if inspect and b"jobai:scoring:" in d:
+                with lock:
+                    for w in WRITE.findall(d): k = w.decode().upper(); R["writes"][k] = R["writes"].get(k, 0) + 1
             if inspect and R["arm"] and not R["fired"]:
                 for m in INCR.finditer(d):
                     with lock: R["count"] += 1; hit = R["count"] == R["arm"]
@@ -123,7 +127,7 @@ class Ctl(Quiet):
                 return self.reply(200, dict(now=time.time(), calls=len(c), inflight=S["inflight"], ok_distinct=len(ok),
                     ok_total=sum(ok.values()), dup_ok=sum(v - 1 for v in ok.values()), seen=len(S["seen"]), public=S["public"],
                     first=min((x[1] for x in c), default=None), last_ok=max((x[2] for x in c if x[3] == 200), default=None),
-                    mode=S["mode"], redis_fired=R["fired"], incr=R["count"]))
+                    mode=S["mode"], redis_fired=R["fired"], incr=R["count"], redis_writes=dict(R["writes"])))
         if p == "/ctl/calls": return self.reply(200, S["calls"])
         if p == "/ctl/set":
             j = json.loads(data)

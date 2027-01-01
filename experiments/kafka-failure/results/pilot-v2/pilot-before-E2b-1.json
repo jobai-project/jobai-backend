@@ -1,0 +1,52 @@
+{
+ "exp": "E2b",
+ "label": "before",
+ "kind": "pilot",
+ "rep": 1,
+ "stack": 1,
+ "n": 60,
+ "events": {
+  "setup_s": 43.7,
+  "fault": 1798785480.5599663,
+  "trigger": 1798785480.5642982,
+  "restore": 1798785570.619937
+ },
+ "end": "정지(더 진행 없음)",
+ "rows": 0,
+ "missing": 60,
+ "dup_rows": 0,
+ "notif": 0,
+ "notif_items": "",
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "counters": {},
+ "ai": {
+  "now": 1798785636.8432405,
+  "calls": 0,
+  "inflight": 0,
+  "ok_distinct": 0,
+  "ok_total": 0,
+  "dup_ok": 0,
+  "seen": 0,
+  "public": 0,
+  "first": null,
+  "last_ok": null,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0
+ },
+ "status": {
+  "daily-pipeline": {
+   "status": "COMPLETED",
+   "result": "Kafka 파이프라인: 수집 사기업 0건, 공기업 0건 | 소요: 60772ms"
+  }
+ },
+ "last_save_s": null,
+ "result_s": null,
+ "pass": false,
+ "wall_s": 211.9
+}
