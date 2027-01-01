@@ -12,10 +12,14 @@ import com.jobai.backend.domain.member.repository.ResumesRepository;
 import com.jobai.backend.domain.privatejob.controller.PrivateJobController;
 import com.jobai.backend.global.apiPayload.handler.GeneralExceptionAdvice;
 import com.jobai.backend.global.llm.LlmException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -58,7 +62,18 @@ class PrivateJobControllerTest {
         mockMvc = MockMvcBuilders
                 .standaloneSetup(controller)
                 .setControllerAdvice(new GeneralExceptionAdvice())
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
+        login("member@example.com");
+    }
+
+    @AfterEach
+    void logout() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void login(String principal) {
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(principal, null));
     }
 
     private PrivateJobPosting createPosting(Long id, String description) {
@@ -208,6 +223,39 @@ class PrivateJobControllerTest {
                 .andExpect(status().isOk());
 
         verify(jobSummarizer).summarize(anyString());
+    }
+
+    @Test
+    @DisplayName("요약: 비로그인은 저장된 요약만 본다. 원본이 바뀌었어도 새로 만들지 않는다")
+    void getSummary_anonymousSeesStoredOnly() throws Exception {
+        login("anonymousUser");
+        when(jobPostingRepository.findById(1L)).thenReturn(Optional.of(createPosting(1L,
+                "이 공고는 충분히 긴 설명을 포함하고 있습니다. 자바 백엔드 개발자를 모집합니다.")));
+        when(summaryRepository.findByJobPostingId(1L)).thenReturn(Optional.of(JobPostingSummary.builder()
+                .jobPostingId(1L).summaryJson(VALID_SUMMARY_JSON).sourceUpdatedAt(LocalDateTime.of(2020, 1, 1, 0, 0)).build()));
+
+        mockMvc.perform(get("/api/v1/private-jobs/1/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.summary.techStack[0]").value("Java"));
+
+        verifyNoInteractions(jobSummarizer);
+    }
+
+    @Test
+    @DisplayName("요약: 비로그인이고 저장된 요약이 없으면 → 401, 생성하지 않음")
+    void getSummary_anonymousCannotGenerate() throws Exception {
+        when(jobPostingRepository.findById(1L)).thenReturn(Optional.of(createPosting(1L,
+                "이 공고는 충분히 긴 설명을 포함하고 있습니다. 자바 백엔드 개발자를 모집합니다.")));
+        when(summaryRepository.findByJobPostingId(1L)).thenReturn(Optional.empty());
+
+        for (String anonymous : new String[]{"anonymousUser", null}) {
+            SecurityContextHolder.clearContext();
+            if (anonymous != null) login(anonymous);
+            mockMvc.perform(get("/api/v1/private-jobs/1/summary")).andExpect(status().isUnauthorized());
+        }
+
+        verifyNoInteractions(jobSummarizer);
+        verify(summaryRepository, never()).save(any());
     }
 
     @Test

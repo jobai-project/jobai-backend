@@ -119,5 +119,5 @@ public interface  PrivateJobControllerDocs {
                     )
             )
     })
-    ApiResponse<JobSummaryResponse> getJobSummary(Long id);
+    ApiResponse<JobSummaryResponse> getJobSummary(Long id, @Parameter(hidden = true) String email);
 }

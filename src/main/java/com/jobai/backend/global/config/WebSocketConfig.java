@@ -13,6 +13,7 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -37,6 +38,7 @@ import java.util.Map;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private static final String ACCESS_TOKEN_COOKIE_NAME = "accessToken";
+    private static final String NOTIFICATION_QUEUE = "/user/queue/notifications";
     private static final String WEBSOCKET_USER_EMAIL_ATTRIBUTE = "websocketUserEmail";
 
     private final JwtProvider jwtProvider;
@@ -72,9 +74,31 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         accessor.setUser(new UsernamePasswordAuthenticationToken(principalName, null, Collections.emptyList()));
                     }
                 }
+                if (accessor != null) {
+                    requireAllowed(accessor);
+                }
                 return message;
             }
         });
+    }
+
+    /** 로그인한 사용자가 자기 알림을 구독하는 것만 허용한다. 알림은 서버만 보낸다. */
+    private static void requireAllowed(StompHeaderAccessor accessor) {
+        StompCommand command = accessor.getCommand();
+        if (command == null || command == StompCommand.DISCONNECT) {
+            return;   // heartbeat, 연결 종료
+        }
+        if (accessor.getUser() == null) {
+            throw new AccessDeniedException("로그인이 필요합니다.");
+        }
+        boolean allowed = switch (command) {
+            case CONNECT, STOMP, UNSUBSCRIBE -> true;
+            case SUBSCRIBE -> NOTIFICATION_QUEUE.equals(accessor.getDestination());
+            default -> false;
+        };
+        if (!allowed) {
+            throw new AccessDeniedException("허용되지 않는 요청입니다.");
+        }
     }
 
     private HandshakeInterceptor jwtCookieHandshakeInterceptor() {

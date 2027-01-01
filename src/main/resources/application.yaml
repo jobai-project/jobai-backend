@@ -127,6 +127,11 @@ search:
   rerank:
     enabled: ${SEARCH_RERANK_ENABLED:true}
     top-n: 50
+  # 비로그인 검색 횟수 제한. 부하 측정 때만 끈다
+  anonymous-limit:
+    enabled: ${SEARCH_ANONYMOUS_LIMIT_ENABLED:true}
+    per-minute: ${SEARCH_ANONYMOUS_LIMIT_PER_MINUTE:10}
+    per-day: ${SEARCH_ANONYMOUS_LIMIT_PER_DAY:1000}
 redis:
   host: ${REDIS_HOST:localhost}
   port: ${REDIS_PORT:6379}
@@ -224,6 +229,11 @@ search:
   rerank:
     enabled: ${SEARCH_RERANK_ENABLED:true}
     top-n: 50
+  # 비로그인 검색 횟수 제한. 부하 측정 때만 끈다
+  anonymous-limit:
+    enabled: ${SEARCH_ANONYMOUS_LIMIT_ENABLED:true}
+    per-minute: ${SEARCH_ANONYMOUS_LIMIT_PER_MINUTE:10}
+    per-day: ${SEARCH_ANONYMOUS_LIMIT_PER_DAY:1000}
 redis:
   host: ${REDIS_HOST:redis}
   port: ${REDIS_PORT:6379}

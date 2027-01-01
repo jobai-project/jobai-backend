@@ -129,6 +129,21 @@ public class PrivateJobDetailService {
     }
 
     /**
+     * 저장된 요약만 반환한다. 비로그인 사용자용이며, 원본이 바뀌었어도 새로 만들지 않는다.
+     *
+     * @throws GeneralException NOT_FOUND(공고 없음), UNAUTHORIZED(저장된 요약 없음)
+     */
+    @Transactional(readOnly = true)
+    public JobSummaryResponse getStoredSummary(Long id) {
+        PrivateJobPosting posting = jobPostingRepository.findById(id)
+                .orElseThrow(() -> new GeneralException(GeneralErrorCode.NOT_FOUND));
+        JobPostingSummary stored = summaryRepository.findByJobPostingId(id)
+                .orElseThrow(() -> new GeneralException(GeneralErrorCode.UNAUTHORIZED,
+                        "아직 만들어진 요약이 없습니다. 로그인하면 요약을 만들 수 있습니다."));
+        return buildResponse(posting, stored.getSummaryJson());
+    }
+
+    /**
      * 공고와 캐시를 조회하고 유효성을 검증한다.
      * 캐시가 유효하면 cachedJson에 값이 채워지고, 재생성이 필요하면 null이다.
      */
