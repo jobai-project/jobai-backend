@@ -23,7 +23,8 @@ public interface PrivateMatchScoreRepository extends JpaRepository<PrivateMatchS
 
     /** 알림용: 임계값 이상이고 최근 등록된 공고의 점수만 JOIN FETCH로 조회한다. */
     @Query("SELECT s FROM PrivateMatchScore s JOIN FETCH s.privateJobPosting p " +
-           "WHERE s.resume.id = :resumeId AND s.score >= :threshold AND p.createdAt >= :since")
+           "WHERE s.resume.id = :resumeId AND s.score >= :threshold AND p.createdAt >= :since " +
+           "AND p.company NOT IN :#{T(com.jobai.backend.domain.crawler.spec.DisabledCompanies).names()}")
     List<PrivateMatchScore> findNotificationTargets(
             @Param("resumeId") Long resumeId,
             @Param("threshold") int threshold,

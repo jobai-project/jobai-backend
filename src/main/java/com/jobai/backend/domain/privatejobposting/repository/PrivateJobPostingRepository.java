@@ -63,7 +63,8 @@ public interface PrivateJobPostingRepository extends JpaRepository<PrivateJobPos
             @Param("lastId") Long lastId,
             Pageable pageable);
 
-    /** 배치 점수 산출: 활성 공고 중 유효 카테고리만 조회 */
-    @Query("SELECT p FROM PrivateJobPosting p WHERE p.isClosed = false AND p.jobCategory IN :validCategories")
+    /** 배치 점수 산출: 활성 공고 중 유효 카테고리만 조회. 수집을 끈 회사는 뺀다 */
+    @Query("SELECT p FROM PrivateJobPosting p WHERE p.isClosed = false AND p.jobCategory IN :validCategories"
+            + " AND p.company NOT IN :#{T(com.jobai.backend.domain.crawler.spec.DisabledCompanies).names()}")
     List<PrivateJobPosting> findActiveByValidCategories(@Param("validCategories") List<String> validCategories);
 }

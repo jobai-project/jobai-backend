@@ -13,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +84,7 @@ class PrivateJobPostingServiceSaveResultTest {
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>());
 
         List<JobRecord> records = List.of(record("E", "신입 개발자", "본문E"));
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         assertThat(result.getInsertedCount()).isEqualTo(1);
         assertThat(result.getInserted().get(0).getSourceJobId()).isEqualTo("E");
@@ -99,7 +100,7 @@ class PrivateJobPostingServiceSaveResultTest {
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(b)));
 
         List<JobRecord> records = List.of(record("B", "기획자", "본문B-NEW"));  // description 변경
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         assertThat(result.getUpdatedCount()).isEqualTo(1);
         assertThat(result.getInsertedCount()).isZero();
@@ -117,7 +118,7 @@ class PrivateJobPostingServiceSaveResultTest {
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(a)));
 
         List<JobRecord> records = List.of(record("A", "개발자", "본문A"));  // 동일
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         assertThat(result.getUpdatedCount()).isZero();
         assertThat(result.getInsertedCount()).isZero();
@@ -135,7 +136,7 @@ class PrivateJobPostingServiceSaveResultTest {
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(d)));
 
         List<JobRecord> records = List.of(record("D", "마케터", "본문D"));  // 내용 동일
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         // 내용은 같아도 마감 부활이라 update 로 친다
         assertThat(result.getUpdatedCount()).isEqualTo(1);
@@ -143,18 +144,60 @@ class PrivateJobPostingServiceSaveResultTest {
     }
 
     @Test
-    @DisplayName("이번 수집에 없는 기존 공고는 마감 처리된다")
+    @DisplayName("어제에 이어 이번 수집에도 없는 기존 공고는 마감 처리된다")
     void closesMissingPosting() {
         PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
 
         // C 는 수집 결과에 없음, 다른 공고 E 만 들어옴
         List<JobRecord> records = List.of(record("E", "신입", "본문E"));
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         assertThat(result.getClosedCount()).isEqualTo(1);
         assertThat(c.isClosed()).isTrue();
         assertThat(result.getInsertedCount()).isEqualTo(1);  // E 는 신규
+    }
+
+    @Test
+    @DisplayName("처음 안 보인 공고는 열어 두고, 같은 날 다시 수집해도 한 번만 센다")
+    void keepsOpenOnFirstMiss() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        when(repository.findAllByCompany(COMPANY)).thenAnswer(i -> new ArrayList<>(List.of(c)));
+        List<JobRecord> records = List.of(record("E", "신입", "본문E"));
+
+        service.saveAll(COMPANY, records, true);
+        service.saveAll(COMPANY, records, true);
+
+        assertThat(c.isClosed()).isFalse();
+        assertThat(c.getMissingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("다시 보이면 안 보인 횟수가 0으로 돌아간다. 미완료 수집에서 보여도 같다")
+    void resetsMissingCountWhenSeen() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
+        when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
+
+        service.saveAll(COMPANY, List.of(record("C", "디자이너", "본문C")), false);
+
+        assertThat(c.getMissingCount()).isZero();
+        assertThat(c.getLastMissingDate()).isNull();
+    }
+
+    @Test
+    @DisplayName("미완료 수집에서 안 보인 공고는 세지도 마감하지도 않는다")
+    void ignoresMissingOnIncompleteCrawl() {
+        PrivateJobPosting c = existing("C", "디자이너", "본문C", false);
+        c.recordMissing(LocalDate.now().minusDays(2));
+        when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>(List.of(c)));
+
+        SaveResult result = service.saveAll(COMPANY, List.of(record("E", "신입", "본문E")), false);
+
+        assertThat(result.getClosedCount()).isZero();
+        assertThat(c.isClosed()).isFalse();
+        assertThat(c.getMissingCount()).isEqualTo(1);
     }
 
     @Test
@@ -170,7 +213,7 @@ class PrivateJobPostingServiceSaveResultTest {
                 record("A", "개발자", "본문A"),
                 record("B", "기획자", "본문B"),
                 record("E", "신입", "본문E"));
-        service.saveAll(COMPANY, records);
+        service.saveAll(COMPANY, records, true);
 
         verify(repository, times(1)).findAllByCompany(COMPANY);
         verify(repository, never()).findByCompanyAndSourceJobId(any(), any());
@@ -179,7 +222,7 @@ class PrivateJobPostingServiceSaveResultTest {
     @Test
     @DisplayName("수집 0건이면 빈 결과를 주고 기존 공고를 건드리지 않는다(대량 오마감 방지)")
     void emptyRecordsProtects() {
-        SaveResult result = service.saveAll(COMPANY, List.of());
+        SaveResult result = service.saveAll(COMPANY, List.of(), true);
 
         assertThat(result.getInsertedCount()).isZero();
         assertThat(result.getUpdatedCount()).isZero();
@@ -199,7 +242,7 @@ class PrivateJobPostingServiceSaveResultTest {
                 record("E", "신입 개발자", "본문E-1"),
                 record("E", "신입 개발자", "본문E-2"));
 
-        SaveResult result = service.saveAll(COMPANY, records);
+        SaveResult result = service.saveAll(COMPANY, records, true);
 
         // 두 번 와도 신규 1건만, save 도 1번만 (유니크 충돌/중복 분류 방지)
         assertThat(result.getInsertedCount()).isEqualTo(1);
@@ -213,7 +256,7 @@ class PrivateJobPostingServiceSaveResultTest {
     void insertedIsImmutable() {
         when(repository.findAllByCompany(COMPANY)).thenReturn(new ArrayList<>());
 
-        SaveResult result = service.saveAll(COMPANY, List.of(record("E", "신입", "본문E")));
+        SaveResult result = service.saveAll(COMPANY, List.of(record("E", "신입", "본문E")), true);
 
         // 받은 리스트를 변경하려 하면 예외 → 결과 계약 보호
         org.junit.jupiter.api.Assertions.assertThrows(
@@ -227,7 +270,7 @@ class PrivateJobPostingServiceSaveResultTest {
         bad.put("title", "제목만 있음");   // job_id 없음
 
         try {
-            service.saveAll(COMPANY, List.of(bad));
+            service.saveAll(COMPANY, List.of(bad), true);
             assertThat(false).as("예외가 났어야 함").isTrue();
         } catch (IllegalArgumentException e) {
             assertThat(e.getMessage()).contains("job_id");

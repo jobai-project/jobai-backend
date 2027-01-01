@@ -46,6 +46,7 @@ public interface MemberScrapHistoryRepository extends JpaRepository<MemberScrapH
               AND p.deadline IS NOT NULL
               AND p.deadline >= :today
               AND p.isClosed = false
+              AND p.company NOT IN :#{T(com.jobai.backend.domain.crawler.spec.DisabledCompanies).names()}
             ORDER BY p.deadline ASC, h.scrappedAt DESC, h.sourceId DESC
             """)
     List<Object[]> findUpcomingPrivateDeadlineScraps(
@@ -71,6 +72,7 @@ public interface MemberScrapHistoryRepository extends JpaRepository<MemberScrapH
             JOIN PrivateJobPosting p ON p.id = h.sourceId
             WHERE h.source = 'PRIVATE'
               AND p.isClosed = false
+              AND p.company NOT IN :#{T(com.jobai.backend.domain.crawler.spec.DisabledCompanies).names()}
             GROUP BY h.source, h.sourceId, p.title, p.company
             ORDER BY COUNT(h.id) DESC, MAX(h.scrappedAt) DESC, h.sourceId DESC
             """)

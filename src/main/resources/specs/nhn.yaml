@@ -16,6 +16,7 @@ pagination:
   type: page_number
   param: page
   start: 0
+  size: 30      # 위 params.size 와 같게 둔다. 공고가 한 쪽뿐이고 이보다 적으면 끝까지 받은 것으로 본다
   # total_pages_path 없음 — 빈 배치에서 자동 정지
 null_values:
   deadline: "2999"

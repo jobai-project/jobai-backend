@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -65,6 +66,14 @@ public class PrivateJobPosting {
     @Column(nullable = false)
     private LocalDateTime lastSeenAt;  // 마지막 수집 시각
 
+    /** 끝까지 받은 수집에서 연속으로 안 보인 날 수. 다시 보이면 0. */
+    @Column(nullable = false)
+    @ColumnDefault("0")
+    private int missingCount;
+
+    /** missingCount 를 마지막으로 올린 날. 하루에 여러 번 수집해도 한 번만 세기 위해 둔다. */
+    private LocalDate lastMissingDate;
+
     @Column(updatable = false)
     private LocalDateTime createdAt;
 
@@ -83,6 +92,21 @@ public class PrivateJobPosting {
         this.isClosed = false;          // 다시 수집됐으니 마감 아님
         this.lastSeenAt = now;          // 이번에 봤음
         this.updatedAt = now;
+        resetMissing();
+    }
+
+    /** 끝까지 받은 수집에서 안 보였음을 기록하고, 연속으로 안 보인 날 수를 돌려준다. */
+    public int recordMissing(LocalDate today) {
+        if (!today.equals(lastMissingDate)) {
+            missingCount++;
+            lastMissingDate = today;
+        }
+        return missingCount;
+    }
+
+    private void resetMissing() {
+        missingCount = 0;
+        lastMissingDate = null;
     }
 
     // 이번 수집에서 안 보임 → 마감 처리
@@ -122,6 +146,7 @@ public class PrivateJobPosting {
      */
     public void touch(LocalDateTime now) {
         this.lastSeenAt = now;
+        resetMissing();
     }
 
     /**

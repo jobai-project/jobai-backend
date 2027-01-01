@@ -24,12 +24,31 @@ import static org.mockito.Mockito.when;
 class JobClassifierTest {
 
     private AnthropicClient anthropicClient;
+    private JobClassifyLimiter limiter;
     private JobClassifier classifier;
 
     @BeforeEach
     void setUp() {
         anthropicClient = Mockito.mock(AnthropicClient.class);
-        classifier = new JobClassifier(anthropicClient, new ObjectMapper());
+        limiter = Mockito.mock(JobClassifyLimiter.class);
+        when(limiter.tryAcquire()).thenReturn(true);
+        classifier = new JobClassifier(anthropicClient, new ObjectMapper(), limiter);
+    }
+
+    @Test
+    @DisplayName("하루 상한: 직무와 지역 분류가 함께 세고, 넘으면 LLM 을 부르지 않고 미분류로 남긴다")
+    void stopsAtDailyLimit() {
+        when(limiter.tryAcquire()).thenReturn(true, false);
+        when(anthropicClient.complete(anyString(), anyString(), anyInt()))
+                .thenReturn("[" + "\"백엔드:정규직:경력\",".repeat(9) + "\"백엔드:정규직:경력\"]");
+
+        List<ClassificationResult> result = classifier.classify(java.util.Collections.nCopies(25, "백엔드 개발자"));
+
+        assertThat(result).hasSize(25);
+        assertThat(result.subList(0, 10)).doesNotContainNull();
+        assertThat(result.subList(10, 25)).containsOnlyNulls();
+        assertThat(classifier.classifyRegions(List.of("판교"))).containsOnlyNulls();
+        Mockito.verify(anthropicClient, Mockito.times(1)).complete(anyString(), anyString(), anyInt());
     }
 
     @Test
