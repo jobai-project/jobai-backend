@@ -161,7 +161,7 @@ public class JobSearchService {
                 && expansion.semanticRequired().isEmpty()) {
             // Path D: exactRequired만 있고 구조 조건·semanticRequired 없음
             log.info("[PathD] Exact-first: query={}, exactRequired={}", query, expansion.exactRequired());
-            response = executeExactFirstSearch(query, expansion, match, targetSize);
+            response = executeExactFirstSearch(query, expansion, match, targetSize, requiredForPage);
 
         } else if (hybridEnabled && embeddingEnabled
                 && (hasStructuralFilters
@@ -170,7 +170,7 @@ public class JobSearchService {
             // Path B: 구조 조건 또는 exactRequired 또는 semanticRequired 있음
             log.info("[PathB] 필터+벡터 재정렬: query={}, structural={}, exact={}, semantic={}",
                     query, hasStructuralFilters, expansion.exactRequired(), expansion.semanticRequired());
-            response = executeFilteredVectorSearch(query, expansion, match, targetSize);
+            response = executeFilteredVectorSearch(query, expansion, match, targetSize, requiredForPage);
 
         } else if (embeddingEnabled) {
             // Path C: 순수 자연어 (preferred only)
@@ -230,7 +230,8 @@ public class JobSearchService {
      * 각 그룹을 독립적으로 벡터 재정렬하여 primary 그룹이 항상 supplement보다 앞에 위치한다.
      */
     private JobSearchResponse executeFilteredVectorSearch(String query, QueryExpansionResult expansion,
-                                                           MatchResult match, int targetSize) {
+                                                           MatchResult match, int targetSize,
+                                                           int requiredForPage) {
         boolean hasExpFilter = match.experienceLevels() != null && !match.experienceLevels().isEmpty();
         boolean hasSemantic = !expansion.semanticRequired().isEmpty();
         boolean hasExact = !expansion.exactRequired().isEmpty();
@@ -287,7 +288,7 @@ public class JobSearchService {
 
         long totalCount = totalCandidates(groups);
         float[] queryVector = tryEmbed(expansion.expandedText(), "[PathB]");
-        List<JobSummary> allResults = rerankGroups(query, queryVector, groups);
+        List<JobSummary> allResults = rerankGroups(query, queryVector, groups, requiredForPage);
 
         log.info("[PathB] 완료: groups={}, total={}, query={}",
                 groups.stream().map(g -> g.matchLevel() + ":" + g.jobs().size()).toList(),
@@ -304,7 +305,8 @@ public class JobSearchService {
      * 구조 조건이 없는 exactRequired 쿼리 전용 ("Redis 사용하는 곳" 등).
      */
     private JobSearchResponse executeExactFirstSearch(String query, QueryExpansionResult expansion,
-                                                       MatchResult match, int targetSize) {
+                                                       MatchResult match, int targetSize,
+                                                       int requiredForPage) {
         List<CandidateGroup> groups = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
 
@@ -346,7 +348,7 @@ public class JobSearchService {
         }
 
         long totalCount = totalCandidates(groups);
-        List<JobSummary> allResults = rerankGroups(query, queryVector, groups);
+        List<JobSummary> allResults = rerankGroups(query, queryVector, groups, requiredForPage);
 
         log.info("[PathD] 완료: groups={}, total={}, query={}",
                 groups.stream().map(g -> g.matchLevel() + ":" + g.jobs().size()).toList(),
@@ -398,16 +400,20 @@ public class JobSearchService {
      *
      * <ul>
      *   <li>그룹 순서 보장: 앞 그룹 결과가 항상 뒷 그룹보다 먼저 노출</li>
+     *   <li>앞 그룹만으로 requiredForPage건이 차면 뒤 그룹은 요청한 페이지에 나올 수 없으므로 재정렬하지 않는다</li>
      *   <li>queryVector가 null이거나 재정렬 실패 시 matchLevel 순 → createdAt 역순 폴백</li>
      * </ul>
      */
-    private List<JobSummary> rerankGroups(String query, float[] queryVector, List<CandidateGroup> groups) {
+    private List<JobSummary> rerankGroups(String query, float[] queryVector, List<CandidateGroup> groups,
+                                          int requiredForPage) {
         if (groups.isEmpty()) return List.of();
         if (queryVector == null) return fallbackSort(groups);
 
         try {
             List<JobSummary> result = new ArrayList<>();
             for (CandidateGroup group : groups) {
+                if (result.size() >= requiredForPage) break;
+
                 // rankByVector는 matchType을 "EXACT"로 하드코딩하므로 원본 배지를 미리 보존
                 Map<String, String> originalMatchTypes = group.jobs().stream()
                         .collect(Collectors.toMap(
