@@ -31,8 +31,13 @@ public class PrivateJobController implements PrivateJobControllerDocs {
 
     @Override
     @GetMapping("/{id}/summary")
-    public ApiResponse<JobSummaryResponse> getJobSummary(@PathVariable Long id) {
-        JobSummaryResponse response = privateJobDetailService.getSummary(id);
+    public ApiResponse<JobSummaryResponse> getJobSummary(
+            @PathVariable Long id,
+            @AuthenticationPrincipal String email) {
+        boolean loggedIn = email != null && !"anonymousUser".equals(email);
+        JobSummaryResponse response = loggedIn
+                ? privateJobDetailService.getSummary(id)
+                : privateJobDetailService.getStoredSummary(id);
         return ApiResponse.onSuccess(GeneralSuccessCode.OK, response);
     }
 }

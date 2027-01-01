@@ -19,6 +19,7 @@ public enum GeneralErrorCode implements BaseErrorCode {
 
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_405_001", "지원하지 않는 HTTP 메서드입니다."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "COMMON_415_001", "지원하지 않는 Content-Type입니다."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "COMMON_429_001", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
     AI_SERVICE_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "AI_500_001", "AI 서버 호출 중 오류가 발생했습니다."),
 
     SUMMARY_GENERATION_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "SUMMARY_503_001",

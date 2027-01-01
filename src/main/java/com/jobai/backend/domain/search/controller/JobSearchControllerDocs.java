@@ -21,6 +21,7 @@ public interface JobSearchControllerDocs {
                     자연어 쿼리를 입력받아 공기업/사기업 채용공고를 통합 검색합니다.
 
                     **인증 선택적**: 로그인 없이도 사용 가능하며, 로그인 시 추가 기능을 제공합니다.
+                    비로그인 검색은 횟수 제한이 있고, 넘으면 429 를 반환합니다.
 
                     **동작 방식 (3단계 파이프라인)**:
                     1. **키워드 분석 (KeywordMatcher)** — 형태소 분석으로 쿼리를 카테고리·지역·경력 등 구조화된 조건으로 파싱합니다. 인식되지 않은 토큰은 다음 단계로 전달됩니다.
@@ -135,5 +136,6 @@ public interface JobSearchControllerDocs {
                     )
             )
     })
-    ApiResponse<JobSearchResponse> searchJobs(com.jobai.backend.domain.search.dto.JobSearchRequest request, @Parameter(hidden = true) String email);
+    ApiResponse<JobSearchResponse> searchJobs(com.jobai.backend.domain.search.dto.JobSearchRequest request, @Parameter(hidden = true) String email,
+                                              @Parameter(hidden = true) jakarta.servlet.http.HttpServletRequest httpRequest);
 }

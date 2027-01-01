@@ -88,6 +88,7 @@ public class SecurityConfig {
                                 "/api/search/**",           // 검색 API
                                 "/ws/**"                    // WebSocket/SockJS handshake and fallback transports
                         ).permitAll()
+                        .requestMatchers("/api/v1/notification/lambda-test").hasRole("ADMIN")
                         .anyRequest().authenticated() // 위에서 명시한 경로 외의 모든 요청은 무조건 인증(로그인)을 거쳐야 함
                 )
 
