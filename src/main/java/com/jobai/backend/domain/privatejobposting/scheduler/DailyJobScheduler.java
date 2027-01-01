@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -35,11 +34,10 @@ import java.util.*;
  * Step 7: 신규/변경 공고 매칭 점수 산출
  * </pre>
  *
- * <p>{@code scheduler.daily.enabled=false}로 비활성화할 수 있다.</p>
+ * <p>{@code scheduler.daily.enabled=false}이면 새벽 예약 실행만 멈춘다. 수동 실행 API 가 이 빈을 쓰므로 빈은 항상 등록한다.</p>
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "scheduler.daily.enabled", havingValue = "true", matchIfMissing = true)
 public class DailyJobScheduler {
 
     private final PrivateJobBatchCollectService privateJobBatchCollectService;
@@ -54,6 +52,9 @@ public class DailyJobScheduler {
     private final ApplicationEventPublisher eventPublisher;
     private final boolean kafkaScoringEnabled;
     private final boolean kafkaPipelineEnabled;
+
+    @Value("${scheduler.daily.enabled:true}")
+    private boolean scheduleEnabled;
 
     public DailyJobScheduler(
             PrivateJobBatchCollectService privateJobBatchCollectService,
@@ -83,13 +84,19 @@ public class DailyJobScheduler {
         this.kafkaPipelineEnabled = kafkaPipelineEnabled;
     }
 
+    /** 예약 실행. 꺼져 있으면 아무것도 하지 않는다. */
+    @Scheduled(cron = "${scheduler.daily.cron:0 0 2 * * *}", zone = "Asia/Seoul")
+    public void scheduledRun() {
+        if (!scheduleEnabled) return;
+        runDailyPipeline();
+    }
+
     /**
      * 7단계 파이프라인을 순차 실행한다.
      * 각 단계는 독립된 try-catch로 감싸져 있어, 하나가 실패해도 나머지 단계는 계속 실행된다.
      *
      * @return 각 단계 결과를 요약한 문자열
      */
-    @Scheduled(cron = "${scheduler.daily.cron:0 0 2 * * *}", zone = "Asia/Seoul")
     public String runDailyPipeline() {
         log.info("[DailyPipeline] ===== 새벽 파이프라인 시작 =====");
         long start = System.currentTimeMillis();
