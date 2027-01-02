@@ -28,7 +28,8 @@ public class CacheConfig {
      * 캐시가 Redis 를 기다리는 최대 시간. 설정하지 않으면 명령 60초, 접속 10초(Lettuce 기본값)다.
      *
      * <p>검색 한 번은 캐시를 순서대로 최대 6번 부른다(결과·쿼리 확장·임베딩의 조회와 저장).
-     * Redis 가 응답 없이 멈춰도 500ms × 6 = 3초만 더 걸려, 같은 요청의 외부 호출 제한(10초, 30초)보다 짧다.
+     * 연결된 뒤에는 Redis 가 응답 없이 멈춰도 500ms × 6 = 3초만 더 걸려, 같은 요청의 외부 호출 제한(10초, 30초)보다 짧다.
+     * 첫 연결 전에는 차례를 기다리는 시간이 더해질 수 있어 그 시간도 같은 값으로 제한한다({@link CacheRedisConnectionFactory}).
      * 정상일 때는 같은 서버의 Redis 가 몇 ms 안에 답하므로 걸리지 않는다.</p>
      */
     static final Duration REDIS_TIMEOUT = Duration.ofMillis(500);
@@ -44,12 +45,12 @@ public class CacheConfig {
         if (StringUtils.hasText(password)) {
             server.setPassword(password);
         }
-        return new LettuceConnectionFactory(server, LettuceClientConfiguration.builder()
+        return new CacheRedisConnectionFactory(server, LettuceClientConfiguration.builder()
                 .commandTimeout(REDIS_TIMEOUT)
                 .clientOptions(ClientOptions.builder()
                         .socketOptions(SocketOptions.builder().connectTimeout(REDIS_TIMEOUT).build())
                         .build())
-                .build());
+                .build(), REDIS_TIMEOUT);
     }
 
     @Bean
