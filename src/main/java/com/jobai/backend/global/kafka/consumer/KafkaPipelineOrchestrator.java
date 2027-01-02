@@ -158,7 +158,7 @@ public class KafkaPipelineOrchestrator {
 
         // 파이프라인 최종 단계 완료 — 캐시 무효화
         eventPublisher.publishEvent(new PipelineCacheEvictionEvent(this));
-        log.info("[파이프라인] 캐시 무효화 완료: pipelineRunId={}", event.pipelineRunId());
+        log.info("[파이프라인] 캐시 무효화 요청 (결과는 [CacheEviction] 로그): pipelineRunId={}", event.pipelineRunId());
 
         // 사기업 디스패치 실패 시 예외를 전파하여 DefaultErrorHandler가 재시도하도록 한다
         if (dispatchException != null) {

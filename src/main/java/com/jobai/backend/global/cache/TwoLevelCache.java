@@ -17,7 +17,7 @@ import java.util.concurrent.Callable;
  *
  * <p>L2(Redis) 장애 시에도 서비스가 중단되지 않도록 모든 Redis 호출을
  * try-catch로 감싼다. get은 캐시 미스로 처리하고, put/evict/clear 실패는
- * 로그만 남긴다. L1이 활성화된 캐시는 Redis 장애 중에도 L1 히트가 가능하다.
+ * 로그만 남긴다. 전체 삭제의 성공 여부가 필요하면 {@link #tryClear()}를 쓴다. L1이 활성화된 캐시는 Redis 장애 중에도 L1 히트가 가능하다.
  *
  * <pre>
  * get(key):
@@ -169,15 +169,28 @@ public class TwoLevelCache implements org.springframework.cache.Cache {
 
     @Override
     public void clear() {
-        if (caffeineCache != null) {
-            caffeineCache.invalidateAll();
-        }
+        tryClear();
+    }
+
+    /**
+     * 캐시를 모두 비운다. 예외를 던지지 않고 L2까지 비웠는지를 돌려준다.
+     * L1을 먼저 비우면 그 사이 조회가 L2의 이전 값을 L1에 다시 넣을 수 있어 L2부터 비운다.
+     */
+    boolean tryClear() {
+        boolean cleared = true;
         try {
             redisCache.clear();
         } catch (Exception e) {
+            cleared = false;
             log.warn("[Cache] '{}' L2 전체 무효화 실패: {}", name, e.getMessage());
         }
-        log.info("[Cache] '{}' 캐시 전체 무효화 완료", name);
+        if (caffeineCache != null) {
+            caffeineCache.invalidateAll();
+        }
+        if (cleared) {
+            log.info("[Cache] '{}' 캐시 전체 무효화 완료", name);
+        }
+        return cleared;
     }
 
     /** {@link RedisCache}의 protected 생성자에 접근하기 위한 내부 서브클래스. */
