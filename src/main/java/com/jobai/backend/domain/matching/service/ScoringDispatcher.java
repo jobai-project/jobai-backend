@@ -20,11 +20,12 @@ import com.jobai.backend.global.kafka.producer.KafkaScoringProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -39,7 +40,7 @@ public class ScoringDispatcher {
     private final JobEmbeddingRepository jobEmbeddingRepository;
     private final NotificationRepository notificationRepository;
     private final KafkaScoringProducer kafkaScoringProducer;
-    private final StringRedisTemplate stringRedisTemplate;
+    private final ScoringCompletionTracker completionTracker;
     private final ObjectMapper objectMapper;
 
     /** 발행 결과를 담는 record. pipelineRunId로 완료 추적이 가능하다. */
@@ -118,19 +119,19 @@ public class ScoringDispatcher {
             return new DispatchResult(pipelineRunId, 0);
         }
 
-        // 2단계: Redis에 total + startMs 저장 (이벤트 발행 전에 기록)
-        String totalKey = "jobai:scoring:" + pipelineRunId + ":total";
-        String startKey = "jobai:scoring:" + pipelineRunId + ":startMs";
-        stringRedisTemplate.opsForValue().set(totalKey, String.valueOf(entries.size()), Duration.ofHours(24));
-        stringRedisTemplate.opsForValue().set(startKey, String.valueOf(System.currentTimeMillis()), Duration.ofHours(24));
+        // 2단계: 이번 발행 대상과 시작 시각을 Redis에 기록 (이벤트 발행 전)
+        completionTracker.startRun(pipelineRunId, entries.stream()
+                .map(e -> ScoringCompletionTracker.eventId(e.resume().getId(), e.posting().getId()))
+                .toList());
 
         // 3단계: 이벤트 발행
+        Map<String, CompletableFuture<?>> sends = new LinkedHashMap<>();
         for (DispatchEntry entry : entries) {
             String jdText = (entry.posting().getTitle() != null ? entry.posting().getTitle() : "")
                     + "\n"
                     + (entry.posting().getDescription() != null ? entry.posting().getDescription() : "");
 
-            kafkaScoringProducer.send(new ScoringRequestEvent(
+            CompletableFuture<?> send = kafkaScoringProducer.send(new ScoringRequestEvent(
                     pipelineRunId,
                     entry.resume().getId(),
                     entry.resume().getMember().getId(),
@@ -150,7 +151,18 @@ public class ScoringDispatcher {
                     entry.posting().getJobCategory(),
                     entry.posting().getDeadline() != null ? entry.posting().getDeadline().toString() : null
             ));
+            sends.put(ScoringCompletionTracker.eventId(entry.resume().getId(), entry.posting().getId()), send);
         }
+
+        // 4단계: 발행 결과를 모두 기다린 뒤 실패분을 완료 처리한다.
+        // 콜백은 Kafka 전송 스레드에서 실행되어 그 안에서 알림을 보내면 전송이 막히므로 여기서 기록한다.
+        sends.forEach((eventId, send) -> {
+            try {
+                send.join();
+            } catch (CompletionException | CancellationException e) {
+                completionTracker.record(pipelineRunId, eventId, false);
+            }
+        });
 
         log.info("[ScoringDispatcher] 사기업 스코어링 이벤트 발행 완료: pipelineRunId={}, 건수={}",
                 pipelineRunId, entries.size());

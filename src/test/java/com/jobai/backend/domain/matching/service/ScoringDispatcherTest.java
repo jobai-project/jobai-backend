@@ -20,13 +20,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,7 +41,7 @@ class ScoringDispatcherTest {
     private JobEmbeddingRepository jobEmbeddingRepository;
     private NotificationRepository notificationRepository;
     private KafkaScoringProducer kafkaScoringProducer;
-    private StringRedisTemplate stringRedisTemplate;
+    private ScoringCompletionTracker completionTracker;
     private ObjectMapper objectMapper;
 
     private ScoringDispatcher dispatcher;
@@ -53,7 +54,8 @@ class ScoringDispatcherTest {
         jobEmbeddingRepository = Mockito.mock(JobEmbeddingRepository.class);
         notificationRepository = Mockito.mock(NotificationRepository.class);
         kafkaScoringProducer = Mockito.mock(KafkaScoringProducer.class);
-        stringRedisTemplate = Mockito.mock(StringRedisTemplate.class);
+        when(kafkaScoringProducer.send(any())).thenAnswer(i -> CompletableFuture.completedFuture(null));
+        completionTracker = Mockito.mock(ScoringCompletionTracker.class);
         objectMapper = new ObjectMapper();
 
         dispatcher = new ScoringDispatcher(
@@ -63,7 +65,7 @@ class ScoringDispatcherTest {
                 jobEmbeddingRepository,
                 notificationRepository,
                 kafkaScoringProducer,
-                stringRedisTemplate,
+                completionTracker,
                 objectMapper
         );
     }
@@ -113,10 +115,6 @@ class ScoringDispatcherTest {
         when(existingScore.getPrivateJobPosting()).thenReturn(scorePosting);
         when(privateMatchScoreRepository.findByResumeId(1L)).thenReturn(List.of(existingScore));
 
-        @SuppressWarnings("unchecked")
-        ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
-
         ScoringDispatcher.DispatchResult result = dispatcher.dispatchPrivateScoring();
 
         assertThat(result.dispatched()).isZero();
@@ -136,10 +134,6 @@ class ScoringDispatcherTest {
         when(notificationRepository.findByMemberEmail("test@test.com")).thenReturn(Optional.empty());
         when(privateMatchScoreRepository.findByResumeId(1L)).thenReturn(List.of());
 
-        @SuppressWarnings("unchecked")
-        ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
-
         ScoringDispatcher.DispatchResult result = dispatcher.dispatchPrivateScoring();
 
         assertThat(result.dispatched()).isZero();
@@ -147,7 +141,7 @@ class ScoringDispatcherTest {
     }
 
     @Test
-    @DisplayName("신규 조합은 ScoringRequestEvent로 발행되고 Redis에 total 저장")
+    @DisplayName("신규 조합은 대상 목록을 기록한 뒤 ScoringRequestEvent로 발행된다")
     void dispatchPrivateScoring_신규조합_이벤트발행() {
         Resumes resume = createMockResume(1L, "test@test.com");
         PrivateJobPosting posting = createMockPosting(100L);
@@ -159,10 +153,6 @@ class ScoringDispatcherTest {
                 .thenReturn(List.of(embedding));
         when(notificationRepository.findByMemberEmail("test@test.com")).thenReturn(Optional.empty());
         when(privateMatchScoreRepository.findByResumeId(1L)).thenReturn(List.of()); // 기존 점수 없음
-
-        @SuppressWarnings("unchecked")
-        ValueOperations<String, String> valueOps = Mockito.mock(ValueOperations.class);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
 
         ScoringDispatcher.DispatchResult result = dispatcher.dispatchPrivateScoring();
 
@@ -177,9 +167,38 @@ class ScoringDispatcherTest {
         assertThat(event.postingId()).isEqualTo(100L);
         assertThat(event.userEmail()).isEqualTo("test@test.com");
 
-        // Redis에 total, startMs 저장 검증
-        verify(valueOps).set(contains(":total"), eq("1"), any());
-        verify(valueOps).set(contains(":startMs"), anyString(), any());
+        // 발행 전에 대상 목록을 기록한다
+        InOrder inOrder = inOrder(completionTracker, kafkaScoringProducer);
+        inOrder.verify(completionTracker).startRun(result.pipelineRunId(), List.of("1:100"));
+        inOrder.verify(kafkaScoringProducer).send(any());
+        verifyNoMoreInteractions(completionTracker);
+    }
+
+    @Test
+    @DisplayName("발행 결과를 끝까지 기다렸다가 실패한 건만 실패로 기록한다")
+    void dispatchPrivateScoring_발행실패_실패기록() {
+        Resumes resume = createMockResume(1L, "test@test.com");
+        PrivateJobPosting ok = createMockPosting(100L);
+        PrivateJobPosting rejected = createMockPosting(101L);
+        List<JobEmbedding> embeddings = List.of(createMockEmbedding(100L), createMockEmbedding(101L));
+        when(resumesRepository.findAllActiveWithEmbedding()).thenReturn(List.of(resume));
+        when(privateJobPostingRepository.findActiveByValidCategories(anyList())).thenReturn(List.of(ok, rejected));
+        when(jobEmbeddingRepository.findBySourceAndSourceIdIn(eq(JobSource.PRIVATE), anyList())).thenReturn(embeddings);
+        when(notificationRepository.findByMemberEmail("test@test.com")).thenReturn(Optional.empty());
+        when(privateMatchScoreRepository.findByResumeId(1L)).thenReturn(List.of());
+        when(kafkaScoringProducer.send(any())).thenAnswer(i -> {
+            ScoringRequestEvent event = i.getArgument(0);
+            return event.postingId() == 100L
+                    ? CompletableFuture.completedFuture(null)
+                    : CompletableFuture.supplyAsync(() -> { throw new IllegalStateException("거절"); },
+                            CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS));
+        });
+
+        dispatcher.dispatchPrivateScoring("run");
+
+        verify(completionTracker).startRun("run", List.of("1:100", "1:101"));
+        verify(completionTracker).record("run", "1:101", false);
+        verifyNoMoreInteractions(completionTracker);
     }
 
     // --- 헬퍼 메서드 ---
