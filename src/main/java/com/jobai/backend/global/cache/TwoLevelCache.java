@@ -15,19 +15,23 @@ import java.util.concurrent.Callable;
 /**
  * L1(Caffeine) + L2(Redis) Look-through 캐시.
  *
+ * <p>L2(Redis) 장애 시에도 서비스가 중단되지 않도록 모든 Redis 호출을
+ * try-catch로 감싼다. get은 캐시 미스로 처리하고, put/evict/clear 실패는
+ * 로그만 남긴다. 전체 삭제의 성공 여부가 필요하면 {@link #tryClear()}를 쓴다. L1이 활성화된 캐시는 Redis 장애 중에도 L1 히트가 가능하다.
+ *
  * <pre>
  * get(key):
  *   1. L1 확인 → HIT → 반환
- *   2. L2 확인 → HIT → L1 적재 → 반환
+ *   2. L2 확인 → HIT → L1 적재 → 반환 (L2 장애 시 MISS로 처리)
  *   3. MISS → null 반환 (Spring이 원본 메서드 호출 후 put)
  *
  * put(key, value):
- *   1. L2 저장
+ *   1. L2 저장 (실패 시 무시)
  *   2. L1 저장 (L1 활성 시)
  *
  * evict(key):
  *   1. L1 제거
- *   2. L2 제거
+ *   2. L2 제거 (실패 시 무시)
  * </pre>
  */
 @Slf4j
@@ -89,14 +93,18 @@ public class TwoLevelCache implements org.springframework.cache.Cache {
             }
         }
 
-        // L2 확인
-        ValueWrapper l2Result = redisCache.get(key);
-        if (l2Result != null) {
-            l2HitCounter.increment();
-            if (caffeineCache != null && l2Result.get() != null) {
-                caffeineCache.put(key, l2Result.get());
+        // L2 확인 — Redis 장애 시 캐시 미스로 처리
+        try {
+            ValueWrapper l2Result = redisCache.get(key);
+            if (l2Result != null) {
+                l2HitCounter.increment();
+                if (caffeineCache != null && l2Result.get() != null) {
+                    caffeineCache.put(key, l2Result.get());
+                }
+                return l2Result;
             }
-            return l2Result;
+        } catch (Exception e) {
+            log.warn("[Cache] '{}' L2 조회 실패, 캐시 미스로 처리: {}", name, e.getMessage());
         }
 
         l2MissCounter.increment();
@@ -137,7 +145,11 @@ public class TwoLevelCache implements org.springframework.cache.Cache {
 
     @Override
     public void put(Object key, Object value) {
-        redisCache.put(key, value);
+        try {
+            redisCache.put(key, value);
+        } catch (Exception e) {
+            log.warn("[Cache] '{}' L2 저장 실패: {}", name, e.getMessage());
+        }
         if (caffeineCache != null && value != null) {
             caffeineCache.put(key, value);
         }
@@ -145,19 +157,40 @@ public class TwoLevelCache implements org.springframework.cache.Cache {
 
     @Override
     public void evict(Object key) {
-        redisCache.evict(key);
         if (caffeineCache != null) {
             caffeineCache.invalidate(key);
+        }
+        try {
+            redisCache.evict(key);
+        } catch (Exception e) {
+            log.warn("[Cache] '{}' L2 제거 실패: key={}, error={}", name, key, e.getMessage());
         }
     }
 
     @Override
     public void clear() {
-        redisCache.clear();
+        tryClear();
+    }
+
+    /**
+     * 캐시를 모두 비운다. 예외를 던지지 않고 L2까지 비웠는지를 돌려준다.
+     * L1을 먼저 비우면 그 사이 조회가 L2의 이전 값을 L1에 다시 넣을 수 있어 L2부터 비운다.
+     */
+    boolean tryClear() {
+        boolean cleared = true;
+        try {
+            redisCache.clear();
+        } catch (Exception e) {
+            cleared = false;
+            log.warn("[Cache] '{}' L2 전체 무효화 실패: {}", name, e.getMessage());
+        }
         if (caffeineCache != null) {
             caffeineCache.invalidateAll();
         }
-        log.info("[Cache] '{}' 캐시 전체 무효화 완료", name);
+        if (cleared) {
+            log.info("[Cache] '{}' 캐시 전체 무효화 완료", name);
+        }
+        return cleared;
     }
 
     /** {@link RedisCache}의 protected 생성자에 접근하기 위한 내부 서브클래스. */
