@@ -1,0 +1,41 @@
+# 단일 바이너리(monolithic) 구성. t3.micro에 Prometheus/Loki/Grafana와 함께
+# 올라가므로 보존 기간과 블록 크기를 좁게 잡아 메모리를 아낀다.
+#
+# 성능 측정용이다. 추적 데이터는 측정 구간에만 의미가 있으므로
+# 장기 보존하지 않는다.
+
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        # 앱은 gRPC(4317)로 보낸다. HTTP(4318)는 curl로 수동 검증할 때 쓴다.
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  # 블록을 자주 잘라 내려야 메모리에 쌓이지 않는다.
+  max_block_duration: 5m
+  max_block_bytes: 52428800
+
+compactor:
+  compaction:
+    # 측정 구간만 보면 되므로 24시간 뒤 버린다.
+    block_retention: 24h
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# 익명 사용 통계를 Grafana Labs로 보내지 않는다.
+usage_report:
+  reporting_enabled: false
