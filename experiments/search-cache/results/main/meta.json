@@ -1,0 +1,33 @@
+{
+ "commit": "1574f0d8c60d5604cac1f36d46cf245335e51603",
+ "dry": false,
+ "rounds": 20,
+ "seed": 20270101,
+ "size": 20,
+ "paid_before": 1,
+ "ai_network_ms_before": {
+  "median": 6.6,
+  "p95": 11.0,
+  "max": 11.6
+ },
+ "started": "2027-01-01T21:24:48",
+ "queries": [
+  "Kafka 사용하는 백엔드",
+  "Redis 쓰는 서버 개발자",
+  "React 프론트엔드 신입",
+  "Python 데이터 엔지니어 경력",
+  "Kubernetes 운영하는 DevOps",
+  "Spring Boot 기반 백엔드",
+  "LLM 서비스 만드는 AI 엔지니어",
+  "Java 다루는 경력 개발자",
+  "Docker 배포 경험",
+  "수평적인 문화에서 성장할 수 있는 회사"
+ ],
+ "paid_after": 206,
+ "ai_network_ms_after": {
+  "median": 6.2,
+  "p95": 8.8,
+  "max": 10.4
+ },
+ "ended": "2027-01-01T21:32:43"
+}

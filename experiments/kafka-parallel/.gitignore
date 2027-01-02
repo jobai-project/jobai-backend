@@ -1,0 +1,7 @@
+results/logs/
+build/
+__pycache__/
+.env
+!PLAN.md
+!RESULT*.md
+!summary.md

@@ -1,0 +1,15 @@
+{
+  "queries": [
+    "Kafka 사용하는 백엔드",
+    "Redis 쓰는 서버 개발자",
+    "React 프론트엔드 신입",
+    "Python 데이터 엔지니어 경력",
+    "Kubernetes 운영하는 DevOps",
+    "Spring Boot 기반 백엔드",
+    "LLM 서비스 만드는 AI 엔지니어",
+    "Java 다루는 경력 개발자",
+    "Docker 배포 경험",
+    "수평적인 문화에서 성장할 수 있는 회사"
+  ],
+  "warmup": ["TypeScript 쓰는 풀스택", "AWS 다루는 인프라", "Kotlin 모바일", "MySQL 튜닝하는 백엔드", "자율적인 분위기의 스타트업"]
+}
