@@ -1,0 +1,71 @@
+{
+ "exp": "P4",
+ "label": "before",
+ "kind": "pilot",
+ "rep": 1,
+ "stack": 1,
+ "n": 120,
+ "events": {
+  "setup_s": 62.9,
+  "trigger": 1798785903.3598096,
+  "progress": 0.3,
+  "fault": 1798785910.8327239,
+  "at_kill": {
+   "runs": 1,
+   "total": "120",
+   "completed": "36",
+   "failed": "",
+   "result": "",
+   "processed": "36",
+   "rows": 36,
+   "distinct": 36,
+   "last": 1798785910.314208,
+   "notif": 0,
+   "items": ""
+  },
+  "restore": 1798785915.330827,
+  "app_ready": 1798785940.6509848
+ },
+ "end": "완료",
+ "rows": 120,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "84",
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "counters": {
+  "runs": 1,
+  "total": "84",
+  "completed": "120",
+  "failed": "",
+  "result": "Kafka 스코어링 전체 완료: 84건 처리, 실패 0건 (총 소요: 4853ms)",
+  "processed": "120",
+  "result_at": 1798785962.1441078
+ },
+ "ai": {
+  "now": 1798785981.257827,
+  "calls": 126,
+  "inflight": 0,
+  "ok_distinct": 120,
+  "ok_total": 126,
+  "dup_ok": 6,
+  "seen": 120,
+  "public": 6,
+  "first": 1798785906.7389016,
+  "last_ok": 1798785967.760628,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0
+ },
+ "status": {},
+ "rows_at_result": 84,
+ "last_save_s": 52.4,
+ "result_s": 46.8,
+ "pass": false,
+ "wall_s": 153.2
+}

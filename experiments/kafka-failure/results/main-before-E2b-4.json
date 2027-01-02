@@ -1,0 +1,63 @@
+{
+ "exp": "E2b",
+ "label": "before",
+ "kind": "main",
+ "rep": 4,
+ "stack": 1,
+ "n": 60,
+ "build": {
+  "image": "sha256:49b69abddba24ec6af416a0780d17fb08338c0707dd8d3c5d75556a29dd7bc13",
+  "commit": "73de8fcfa76bedda86faeb957371bc6ee4f9fb33",
+  "jar_sha256": "1390ff1e336bc641bb090ea0b1abfa7b7f2cdc41d9ae79a3c1d1c42210ba0ddb",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 59.1,
+  "before_kill": 0,
+  "fault": 1798796586.2125506,
+  "stopped": {
+   "exit": 137,
+   "started": 1798796523.0,
+   "finished": 1798796586.0
+  },
+  "trigger": 1798796586.3459163,
+  "restore": 1798796676.406605
+ },
+ "rows": 0,
+ "missing": 60,
+ "dup_rows": 0,
+ "notif": 0,
+ "notif_items": "",
+ "counters": {},
+ "ai": {
+  "now": 1798796976.7171252,
+  "calls": 0,
+  "inflight": 0,
+  "ok_distinct": 0,
+  "ok_total": 0,
+  "dup_ok": 0,
+  "seen": 0,
+  "public": 0,
+  "first": null,
+  "last_ok": null,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {}
+ },
+ "rows_at_result": null,
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "5분 안에 복구 못 함",
+ "pass": false,
+ "last_save_s": "복구 못 함",
+ "result_s": "복구 못 함",
+ "evidence": "강제 종료(137), 중단 90초, 종료 전 발행 0건, 시작 요청은 종료 뒤",
+ "wall_s": 465.5,
+ "file": "main-before-E2b-4"
+}

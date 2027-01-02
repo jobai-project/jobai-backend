@@ -1,0 +1,73 @@
+{
+ "exp": "E4",
+ "label": "before",
+ "kind": "main",
+ "rep": 1,
+ "stack": 3,
+ "n": 600,
+ "build": {
+  "image": "sha256:49b69abddba24ec6af416a0780d17fb08338c0707dd8d3c5d75556a29dd7bc13",
+  "commit": "73de8fcfa76bedda86faeb957371bc6ee4f9fb33",
+  "jar_sha256": "1390ff1e336bc641bb090ea0b1abfa7b7f2cdc41d9ae79a3c1d1c42210ba0ddb",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 72.9,
+  "trigger": 1798791474.457912,
+  "progress": 0.3,
+  "fault": 1798791497.115835,
+  "ai_port": "open",
+  "restore": 1798791557.1223238
+ },
+ "rows": 485,
+ "missing": 115,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "485",
+ "counters": {
+  "runs": 1,
+  "total": "600",
+  "completed": "600",
+  "failed": "122",
+  "result": "Kafka 스코어링 전체 완료: 600건 처리, 실패 122건 (총 소요: 150776ms)",
+  "processed": "600",
+  "result_at": 1798791628.436177
+ },
+ "ai": {
+  "now": 1798791855.762622,
+  "calls": 500,
+  "inflight": 0,
+  "ok_distinct": 485,
+  "ok_total": 485,
+  "dup_ok": 0,
+  "seen": 494,
+  "public": 0,
+  "first": 1798791479.673095,
+  "last_ok": 1798791628.4172738,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {
+   "SET": 3,
+   "SADD": 982,
+   "INCR": 722
+  }
+ },
+ "rows_at_result": 485,
+ "dlt": {
+  "jobai.scoring.request.DLT": 115
+ },
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "5분 안에 복구 못 함",
+ "pass": false,
+ "last_save_s": "복구 못 함",
+ "result_s": "복구 못 함",
+ "evidence": "지연 중 시작한 호출 12건 중 15초 지연 12건",
+ "wall_s": 471.6,
+ "file": "main-before-E4-1"
+}

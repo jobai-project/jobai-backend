@@ -1,0 +1,59 @@
+{
+ "exp": "P3",
+ "label": "before",
+ "kind": "pilot",
+ "rep": 1,
+ "stack": 3,
+ "n": 12,
+ "events": {
+  "setup_s": 60.9,
+  "trigger": 1798785872.561009
+ },
+ "end": "완료",
+ "rows": 12,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "11",
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "counters": {
+  "runs": 1,
+  "total": "12",
+  "completed": "12",
+  "failed": "1",
+  "result": "Kafka 스코어링 전체 완료: 12건 처리, 실패 1건 (총 소요: 6462ms)",
+  "processed": "12",
+  "result_at": 1798785881.054789
+ },
+ "ai": {
+  "now": 1798785898.0827827,
+  "calls": 13,
+  "inflight": 0,
+  "ok_distinct": 12,
+  "ok_total": 12,
+  "dup_ok": 0,
+  "seen": 12,
+  "public": 0,
+  "first": 1798785875.922832,
+  "last_ok": 1798785882.7526798,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0
+ },
+ "status": {
+  "scoring-kafka": {
+   "result": "Kafka 스코어링 전체 완료: 12건 처리, 실패 1건 (총 소요: 6462ms)",
+   "status": "COMPLETED"
+  }
+ },
+ "rows_at_result": 11,
+ "last_save_s": 10.2,
+ "result_s": 8.5,
+ "pass": false,
+ "wall_s": 104.3
+}

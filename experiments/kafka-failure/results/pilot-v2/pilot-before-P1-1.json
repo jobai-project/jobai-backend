@@ -1,0 +1,63 @@
+{
+ "exp": "P1",
+ "label": "before",
+ "kind": "pilot",
+ "rep": 1,
+ "stack": 1,
+ "n": 60,
+ "events": {
+  "setup_s": 44.9,
+  "trigger": 1798785696.899744,
+  "fault": 1798785700.9889534,
+  "at_kill": {
+   "runs": 1,
+   "total": "60",
+   "completed": "17",
+   "failed": "",
+   "result": "",
+   "processed": "18"
+  },
+  "restore": 1798785704.852653,
+  "app_ready": 1798785735.7294042
+ },
+ "end": "정지(더 진행 없음)",
+ "rows": 60,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 0,
+ "notif_items": "",
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "counters": {
+  "runs": 1,
+  "total": "60",
+  "completed": "59",
+  "failed": "",
+  "result": "",
+  "processed": "60"
+ },
+ "ai": {
+  "now": 1798785820.900367,
+  "calls": 65,
+  "inflight": 0,
+  "ok_distinct": 60,
+  "ok_total": 65,
+  "dup_ok": 5,
+  "seen": 60,
+  "public": 0,
+  "first": 1798785698.643226,
+  "last_ok": 1798785751.9679413,
+  "mode": "normal",
+  "redis_fired": 1798785700.5040822,
+  "incr": 18
+ },
+ "status": {},
+ "last_save_s": 47.1,
+ "result_s": null,
+ "pass": false,
+ "wall_s": 182.8
+}

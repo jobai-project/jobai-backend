@@ -1,0 +1,94 @@
+{
+ "exp": "P4",
+ "label": "before",
+ "kind": "main",
+ "rep": 1,
+ "stack": 1,
+ "n": 120,
+ "build": {
+  "image": "sha256:49b69abddba24ec6af416a0780d17fb08338c0707dd8d3c5d75556a29dd7bc13",
+  "commit": "73de8fcfa76bedda86faeb957371bc6ee4f9fb33",
+  "jar_sha256": "1390ff1e336bc641bb090ea0b1abfa7b7f2cdc41d9ae79a3c1d1c42210ba0ddb",
+  "plan": "kafka-failure-main-v1",
+  "harness_dirty": false
+ },
+ "events": {
+  "setup_s": 71.4,
+  "trigger": 1798792341.4293153,
+  "progress": 0.3,
+  "fault": 1798792352.6280718,
+  "stopped": {
+   "exit": 137,
+   "started": 1798792284.0,
+   "finished": 1798792352.0
+  },
+  "at_kill": {
+   "runs": 1,
+   "total": "120",
+   "completed": "36",
+   "failed": "",
+   "result": "",
+   "processed": "36",
+   "rows": 36,
+   "distinct": 36,
+   "last": 1798792352.022576,
+   "notif": 0,
+   "items": ""
+  },
+  "published": 120,
+  "redelivery": [
+   0,
+   1
+  ],
+  "restore": 1798792361.113677,
+  "app_ready": 1798792413.5827687
+ },
+ "rows": 120,
+ "missing": 0,
+ "dup_rows": 0,
+ "notif": 1,
+ "notif_items": "84",
+ "counters": {
+  "runs": 1,
+  "total": "84",
+  "completed": "120",
+  "failed": "",
+  "result": "Kafka 스코어링 전체 완료: 84건 처리, 실패 0건 (총 소요: 5302ms)",
+  "processed": "120",
+  "result_at": 1798792422.824569
+ },
+ "ai": {
+  "now": 1798792659.8947508,
+  "calls": 126,
+  "inflight": 0,
+  "ok_distinct": 120,
+  "ok_total": 125,
+  "dup_ok": 5,
+  "seen": 120,
+  "public": 6,
+  "first": 1798792348.2577353,
+  "last_ok": 1798792428.508209,
+  "mode": "normal",
+  "redis_fired": null,
+  "incr": 0,
+  "redis_writes": {
+   "SET": 41,
+   "SADD": 204,
+   "INCR": 120
+  }
+ },
+ "rows_at_result": 84,
+ "dlt": {},
+ "lag": {
+  "jobai-notification-group": 0,
+  "jobai-pipeline-group": 0,
+  "jobai-scoring-group": 0
+ },
+ "end": "5분 안에 복구 못 함",
+ "pass": false,
+ "last_save_s": "복구 못 함",
+ "result_s": "복구 못 함",
+ "evidence": "강제 종료(137), 중단 9초, 이벤트 1건, 종료 시점 커밋 0 → 마지막 커밋 1",
+ "wall_s": 410.2,
+ "file": "main-before-P4-1"
+}
